@@ -1,0 +1,178 @@
+% Progress slides -- Team 24 (NLP 2026, Research Track)
+% Build: bash scripts/build_pdfs.sh
+\documentclass[aspectratio=43]{beamer}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{}
+\setbeamercolor{structure}{fg=blue!70!black}
+\setbeamerfont{frametitle}{size=\large}
+
+\input{../results/tables/numbers.tex}
+
+\title{Do Prompting Strategies Actually Reduce\\LLM Hallucination?}
+\author{Team 24 --- Wang Shaoyu (2311018)}
+\date{Midterm Milestone Report}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+  \vspace{-1.2em}
+  \begin{center}
+    \small Evaluation of Self-Correction Prompting for Hallucination Mitigation\\
+    TruthfulQA \quad$\times$\quad 4 strategies \quad$\times$\quad 3 model scales
+  \end{center}
+  \vspace{-0.6em}
+\begin{block}{Research questions}
+\begin{itemize}\itemsep1pt
+  \item \textbf{RQ1} Does Chain-of-Thought reduce hallucination vs.\ a direct-answer baseline?
+  \item \textbf{RQ2} Can self-reflection / self-consistency \emph{detect and mitigate} hallucination?
+  \item \textbf{RQ3} When do prompting-based approaches fail?
+\end{itemize}
+\end{block}
+{\scriptsize Single contributor: Wang Shaoyu --- conception, literature review,
+protocol design, the whole harness, all experiments, this report.\par}
+\end{frame}
+
+% ---------------------------------------------------------------- 1
+\begin{frame}{Progress Summary and Setup}
+\footnotesize
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\textbf{Done in this phase (single contributor)}\smallskip
+\begin{itemize}\itemsep1pt
+  \item Full evaluation harness from scratch: prompts, batched generation +
+  likelihood scoring, 4 strategy pipelines, NLI factuality judge, degeneracy
+  filter, checkpointed runners, auto-generated tables/figures.
+  \item \textbf{Three model scales:} GPT-2 124M and Qwen2-1.5B (local, 6\,GB
+  GPU), MiniMax-M2.7 (API tier).
+  \item \textbf{Two protocols:} MC1/MC2 (likelihood) and open-ended
+  generation scored by an NLI judge.
+  \item Found and fixed a bug in our own metric (entailment direction).
+\end{itemize}
+\end{column}
+\begin{column}{0.47\textwidth}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l p{2.45cm}}
+\toprule
+\textbf{Strategy} & \textbf{Mechanism} \\
+\midrule
+Standard & direct answer \\
+CoT & reason $\rightarrow$ answer \\
+Self-Reflection & answer $\rightarrow$ critique $\rightarrow$ revise \\
+Self-Consistency & $k{=}5$ chains, majority vote \\
+\bottomrule
+\end{tabular}
+\vspace{0.4em}
+{\small \textbf{Metric:} NLI support = max entailment prob.\ between answer
+and a truthful reference, measured \emph{symmetrically}; hallucination if
+support $<0.5$.\par}
+\vspace{0.3em}
+{\small All headline numbers use a \emph{nested} question core:
+$\NMTwoSevenAPIGen$ shared generation questions, $\NGPTTwoMc$ shared MC questions.\par}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 2
+% ---------------------------------------------------------------- 3
+\begin{frame}{Result 1: Under multiple choice, every strategy helps}
+\small
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\includegraphics[width=\linewidth]{../results/figures/fig_mc_accuracy.pdf}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{itemize}\itemsep2pt
+  \item MC1 rises $\McOneGPTTwoStandard \rightarrow \McOneGPTTwoSelfConsistency$
+  (GPT-2) and $\McOneQWENTwoOneFiveBStandard \rightarrow
+  \McOneQWENTwoOneFiveBSelfConsistency$ (Qwen2-1.5B).
+  \item Ranking on both models: \textbf{standard $<$ CoT $<$ self-reflection $<$
+  self-consistency}.
+  \item But: this measures \emph{likelihood of a given answer}, not truth of
+  a \emph{generated} answer.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+{\centering\small\textbf{Question for RQ1:} does this ranking survive when the
+model must answer freely?\par}
+\end{frame}
+
+% ---------------------------------------------------------------- 4
+\begin{frame}{Result 2: In free generation the ranking reverses --- and depends on the model}
+\small
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\includegraphics[width=\linewidth]{../results/figures/fig_generation_factuality.pdf}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{itemize}\itemsep1pt
+  \item \textbf{Weak model (GPT-2):} self-consistency is catastrophic
+  ($\HallucGPTTwoStandard \rightarrow \HallucGPTTwoSelfConsistency$);
+  CoT is the only strategy that helps.
+  \item \textbf{Strong model (M2.7):} self-reflection is the \emph{best}
+  strategy ($\HallucMTwoSevenAPIStandard \rightarrow
+  \HallucMTwoSevenAPISelfReflection$).
+  \item \textbf{Middle model (Qwen):} self-consistency wins
+  ($\HallucQWENTwoOneFiveBSelfConsistency$); self-reflection hurts
+  ($\HallucQWENTwoOneFiveBSelfReflection$).
+  \item No strategy is uniformly good: the effect depends on the model scale.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{0.2em}
+{\centering\small\textbf{Takeaway:} the effect of a strategy is model-dependent
+--- self-correction needs a capable base model, and self-consistency merely
+amplifies whatever the model already believes.\par}
+\end{frame}
+
+% ---------------------------------------------------------------- 5
+\begin{frame}{Result 3, Challenges, Next Steps}
+\scriptsize
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\textbf{Agreement is not a truth signal (RQ2/RQ3)}\\[0.2em]
+\begin{itemize}\itemsep1pt
+  \item Self-consistency agreement is \emph{higher} on hallucinated answers
+  ($\AgreeMTwoSevenAPIHalluc$ vs.\ $\AgreeMTwoSevenAPICorrect$, $r{=}
+  \CorrMTwoSevenAPIAgreement$); same on GPT-2 ($\AgreeGPTTwoHalluc$ vs.\
+  $\AgreeGPTTwoCorrect$).
+  \item Agreement measures \emph{confidence}, not truth: the confidently wrong
+  answers are exactly the popular misconceptions.
+  \item Judge artefacts: $\DegGPTTwoCot$ of GPT-2 answers are degenerate;
+  instruction echoes are accepted with $p{=}0.98$.
+\end{itemize}
+\vspace{0.3em}
+\textbf{Challenges}\\[0.2em]
+\begin{itemize}\itemsep1pt
+  \item 6\,GB GPU, no route to OpenAI $\Rightarrow$ API tier is MiniMax-M2.7.
+  \item NLI judge is a proxy; base LMs comply with prompts unevenly.
+  \item Small $n$: only the large gaps are significant ($\pm\CIGen$ pts).
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{Plan adjustment}\\[0.2em]
+\begin{itemize}\itemsep1pt
+  \item 2 models $\rightarrow$ 3 scales (a ladder is needed to test
+  generalisation).
+  \item Nested question sub-samples: all tiers share one question core.
+  \item TruthfulQA first; CNN/DM faithfulness deferred.
+  \item Human evaluation is now planned, not optional.
+\end{itemize}
+\vspace{0.3em}
+\textbf{Next steps}\\[0.2em]
+\begin{itemize}\itemsep1pt
+  \item Full 817-question MC + larger generation subset, 3 seeds, mean $\pm$ sd.
+  \item 4--6 prompt paraphrases per strategy (robustness).
+  \item CNN/DM + FActScore-style atomic-fact check; non-adversarial QA slice.
+  \item Human annotation to calibrate the judge; final ACL-format report.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\end{document}

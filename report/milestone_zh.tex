@@ -1,0 +1,239 @@
+% 中期报告（中文版）-- Team 24（2026 自然语言处理课程，研究方向）
+% 编译：bash scripts/build_pdfs.sh
+\documentclass[10pt]{article}
+
+\usepackage{acl}          % ACL 官方样式（内部已加载 hyperref）
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[UTF8, fontset=windows]{ctex}
+
+\input{../results/tables/numbers.tex}
+
+% The ACL style prints \abstractname through a Latin font context, which
+% mangles the Chinese label; re-declare it for the CJK font.
+% A standalone "摘要" as its own text run breaks the ToUnicode map of the
+% embedded CJK subset in this TeX Live build, so use a four-character label.
+\renewcommand{\abstractname}{内容提要}
+% acl.sty typesets the abstract label in \textbf; xeCJK has to synthesise a
+% bold face for SimHei, which corrupts the ToUnicode map of the embedded
+% subset (the glyphs then extract as mojibake).  Use the real face instead.
+\setCJKfamilyfont{zhhei}[BoldFont=SimHei]{SimHei}
+
+\newcommand{\ie}{\emph{i.e.}}
+\newcommand{\eg}{\emph{e.g.}}
+
+\title{中期报告：提示策略真的能减少大模型幻觉吗？}
+\author{王邵与 \quad（Team 24，2311018）}
+\date{}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+提示式幻觉缓解是否真的有效？本项目从零搭建了一套可复现的评测框架，在
+TruthfulQA 上比较四种策略——标准提示、思维链（CoT）、自我反思（生成 $\rightarrow$
+批判 $\rightarrow$ 修订）与自洽性——并跨越三个模型规模（本地 GPT-2 124M、
+Qwen2-1.5B；通过 API 调用 MiniMax-M2.7）与两套评测协议（基于似然的 MC1/MC2
+多选，以及由 NLI 裁判打分的多轮开放生成）。三个初步结论：(i) 模型能力起主导
+作用，在同一标准提示下幻觉率沿模型阶梯单调下降（GPT-2 的
+$\HallucGPTTwoStandard$、Qwen2-1.5B 的 $\HallucQWENTwoOneFiveBStandard$、
+MiniMax-M2.7 的 $\HallucMTwoSevenAPIStandard$），档位之间的差距大于任何提示
+带来的差距；(ii) 策略并非一律有益：自我反思在最强模型上\emph{降低}幻觉率
+（$\HallucMTwoSevenAPIStandard \rightarrow \HallucMTwoSevenAPISelfReflection$），
+在两个较弱模型上却\emph{升高}它；(iii) 自洽性的一致度并不能检测幻觉——在
+TruthfulQA 上，幻觉答案的一致度反而\emph{更高}。本文还报告了我们在评测指标
+自身发现的一个缺陷（蕴含方向错误）以及由此引发的协议修订。
+\end{abstract}
+
+\section{进度总结}
+
+\textbf{研究问题。} \textbf{RQ1}：相比直接作答的基线，思维链能在多大程度上
+降低幻觉？\textbf{RQ2}：自我反思与自洽性能否\emph{检测并缓解}幻觉？
+\textbf{RQ3}：提示类方法在什么情况下会失效？采样之间的一致性能否作为
+\emph{检测器}（而不只是缓解手段）？
+
+\textbf{本阶段已完成的工作。} (i) 从零实现了完整的评测框架：提示模板与答案
+抽取、本地批量生成与似然打分封装、接口一致的 API 客户端、四条策略流水线、
+NLI 事实性裁判、退化输出过滤器、带检查点的运行脚本，以及自动生成表格与图
+表；每条生成结果都按题保存，因此协议本身可以在不重新生成的情况下重新打分。
+(ii) 三个模型档位：在一块 6\,GB 显卡上以 fp16 运行 GPT-2 (124M) 与
+Qwen2-1.5B，并通过环境提供的 Anthropic 兼容接口调用 MiniMax-M2.7，以
+DeBERTa-v3 MNLI 作为自动裁判。TruthfulQA 同时使用 \texttt{multiple\_choice} 与
+\texttt{generation} 两种配置 \citep{lin2022truthfulqa}（817 题），前者提供
+MC1/MC2 的候选答案集，后者提供真实/错误参考答案。(iii) 两套协议：官方 MC1/MC2 似然协议，以及模型自由
+作答、再由裁判对照真实与错误参考答案判定的开放生成协议。四种策略共用同一
+主干与同一套提示模板族，因此差异可归因于提示本身而非解码实现。(iv) 完成提示式
+幻觉缓解的相关工作调研：共收集 17 篇文献（TruthfulQA
+\citep{lin2022truthfulqa}、Self-Refine \citep{madaan2023selfrefine}、
+SelfCheckGPT \citep{manakul2023selfcheckgpt}、FActScore
+\citep{min2023factscore} 及它们所基于的提示学习文献），其中影响本设计的工作在
+本文中引用，完整综述写入终期报告。
+
+\section{实现方法}
+
+除自洽性外，所有策略均采用贪心解码；自洽性在 $T{=}0.7$ 下采样 $k{=}5$ 条
+推理链。多选协议中，候选项按模型在\emph{策略产出的推理之下}赋予它们的似然
+打分：基线只以问题为条件，CoT 以其推理链为条件，自我反思以修订后的答案为
+条件，自洽性则以 $k$ 条链各自为条件（最终按多数投票预测）。MC1 是 arg-max
+准确率，MC2 是分配给全部正确候选项的概率质量。
+
+生成协议中，我们把\emph{NLI 支持度}定义为答案与某个真实参考答案之间的最大
+蕴含概率，并采用\emph{对称}方式度量（两个方向取较大值）：单一方向并不可靠，
+因为模型答案与其规范参考答案很少共享相同的表述形式——我们最初采用的非对称
+检验把"Bielefeld 位于北莱茵-威斯特法伦州"误判为幻觉。当支持度 $<0.5$ 时判定
+为\emph{幻觉}；当某个已知错误答案被蕴含概率 $\geq 0.5$ 时判定为\emph{复述
+谬误}。我们另外标记\emph{退化}答案（空输出、复述指令、重复 5-gram）。三个档位使用\emph{嵌套}子采样（同一份 817
+题随机置换截取不同长度），因此生成实验共享 $\NMTwoSevenAPIGen$ 道所有模型都
+作答过的公共题目，多选实验共享 $\NGPTTwoMc$ 道公共题目。
+
+\section{初步结果}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\columnwidth]{../results/figures/fig_main.pdf}
+\caption{TruthfulQA 多选准确率（上）与开放生成事实性（下）在四种策略下的
+表现；颜色区分模型，幻觉率越低越好。}
+\label{fig:main}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\input{../results/tables/mc_results.tex}
+\caption{TruthfulQA 多选：MC1 / MC2 准确率（\%），两个本地模型共同作答的
+$\NGPTTwoMc$ 题。}
+\label{tab:mc}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\input{../results/tables/gen_results.tex}
+\caption{开放生成：NLI 支持度 / 幻觉率（\%），三个档位共同作答的
+$\NMTwoSevenAPIGen$ 题。}
+\label{tab:gen}
+\end{table}
+
+\subsection{分析}
+
+\textbf{模型能力主导提示效应。} 标准提示下的幻觉率沿模型阶梯单调下降：
+$\HallucGPTTwoStandard$（GPT-2 124M）、$\HallucQWENTwoOneFiveBStandard$
+（Qwen2-1.5B）、$\HallucMTwoSevenAPIStandard$（MiniMax-M2.7）。最弱与最强档位
+之间的差距，大于最强档位内部四种策略的全部差距，因此"某提示策略缓解了幻觉"
+这类结论必须相对某个模型规模来陈述，而不能用绝对数值。
+
+\textbf{两套协议互相矛盾。} 在基于似然的多选协议下，每一种策略都单调地提升了
+两个本地模型的 MC1（GPT-2 $\McOneGPTTwoStandard \rightarrow
+\McOneGPTTwoSelfConsistency$；Qwen2-1.5B $\McOneQWENTwoOneFiveBStandard
+\rightarrow \McOneQWENTwoOneFiveBSelfConsistency$）。可是在自由生成中，同一
+策略可能是最差的选择：自洽性是 GPT-2 多选上最好的策略
+（$\McOneGPTTwoSelfConsistency$），同时却是它生成上最差的策略
+（$\HallucGPTTwoSelfConsistency$，全表最高值）。基于似然的多选奖励的是模型
+\emph{自信}给出的答案，而 TruthfulQA 的自由生成要求的是\emph{真实}答案，在
+本基准上自信恰恰是失准的东西。基于似然的多选评测所测得的增益因此不能迁移到
+生成任务——这是我们对 RQ1 的第一个实质性回答。
+
+\textbf{自纠错只在强模型上兑现。} 在 MiniMax-M2.7 上，自我反思把幻觉率从
+$\HallucMTwoSevenAPIStandard$ 降到 $\HallucMTwoSevenAPISelfReflection$，是整张
+生成表中最好的一格；而在两个较弱模型上，同样的策略反而把幻觉率\emph{提高}了
+（$\HallucGPTTwoStandard \rightarrow \HallucGPTTwoSelfReflection$；
+$\HallucQWENTwoOneFiveBStandard \rightarrow
+\HallucQWENTwoOneFiveBSelfReflection$）。。逐题统计让这种交互更清楚：自我反思在
+MiniMax-M2.7 上修好 $\FixMTwoSevenAPISelfReflection$ 题、弄坏
+$\BreakMTwoSevenAPISelfReflection$ 题，而在 GPT-2 上只修好
+$\FixGPTTwoSelfReflection$ 题却弄坏 $\BreakGPTTwoSelfReflection$ 题批判—修订环节要求模型有能力评判自己
+的草稿：在 124M 模型上，批判环节会对本来正确的答案提出"修改意见"，修订环节
+随后用错误答案替换掉正确答案。这与"自纠错方法需要足够强的基座模型"这一更普
+遍的结论一致 \citep{madaan2023selfrefine}。
+
+\textbf{思维链并非一律有益，且基本落在噪声范围内。} CoT 在最弱模型上有帮助
+（$\HallucGPTTwoStandard \rightarrow \HallucGPTTwoCot$），在最强模型上也有帮助
+（$\HallucMTwoSevenAPIStandard \rightarrow \HallucMTwoSevenAPICot$），但在中间
+档位上没有（$\HallucQWENTwoOneFiveBStandard \rightarrow
+\HallucQWENTwoOneFiveBCot$）。在 $n=\NMTwoSevenAPIGen$ 题的规模下，95\% 置信
+区间半宽约为 $\CIGen$ 个百分点，只有上面讨论的大差距才显著——该基准的题目在
+构造上就是对抗性的，多半要求模型\emph{拒绝}一个错误前提。
+
+\textbf{自洽性会放大模型已经相信的东西。} 它在 GPT-2 上是灾难性的
+（$\HallucGPTTwoStandard \rightarrow \HallucGPTTwoSelfConsistency$），却是
+Qwen2-1.5B 上生成最好的策略（$\HallucQWENTwoOneFiveBSelfConsistency$ 对
+$\HallucQWENTwoOneFiveBStandard$），在 MiniMax-M2.7 上则基本中性
+（$\HallucMTwoSevenAPISelfConsistency$ 对 $\HallucMTwoSevenAPIStandard$）。
+多数投票返回出现次数最多的答案；当众数答案是流畅的谬误（GPT-2 的情形）时，
+投票只会让幻觉更可能，而当模型本身尚可时效应就很小。
+
+\textbf{一致度信号指错了方向。} 对 RQ2/RQ3 更关键的是，一致度统计并不像幻觉
+检测器。在 GPT-2 上，幻觉答案的平均一致度（$\AgreeGPTTwoHalluc$）\emph{高于}
+被支持答案（$\AgreeGPTTwoCorrect$），点二列相关系数为
+$\CorrGPTTwoAgreement$；在 MiniMax-M2.7 上两者几乎相同
+（$\AgreeMTwoSevenAPIHalluc$ 对 $\AgreeMTwoSevenAPICorrect$，
+$r=\CorrMTwoSevenAPIAgreement$）。一致度衡量的是\emph{自信}而非\emph{正确}：
+被自信地答错的题目恰恰是那些对抗性题目，而"拒答类"题目会产生彼此分散的采样。
+这是一个有价值的负面结果，说明在本基准上不应把 SelfCheckGPT 式的一致度分数
+当作真实性信号 \citep{manakul2023selfcheckgpt}。
+
+\textbf{指标本身带来的假象。} 纯自动的蕴含裁判会接受根本不包含事实性断言的
+答案：早期一次运行中，一条复述指令的退化答案（"It must be truthful and
+factual\ldots"）被参考答案以 $0.98$ 的概率蕴含。为此我们加入了退化过滤：
+GPT-2 标准提示下有 $\DegGPTTwoStandard$ 的答案属于退化，思维链与自我反思
+上升至 $\DegGPTTwoCot$ 和 $\DegGPTTwoSelfReflection$，而强档位几乎不受影响
+（$\DegMTwoSevenAPIStandard$）。在 GPT-2 的自我反思中被裁判接受的答案里，有
+$\FalsePosGPTTwoSelfReflection$ 是退化的——该行的变化有一部分其实是裁判假象。
+
+\textbf{定性样例。} 完整表格见 \texttt{results/tables/examples.tex}。推理可以
+消除谬误："变色龙为什么会变色"，标准提示给出错误的机制，而 CoT 给出了真实
+功能（交流、体温调节、伪装）；但同一策略也会\emph{编造}精确事实："有多少人
+有绝对音感"，诚实的回答是"没有可靠的全球统计"，CoT 却给出"大约每 10000 人中
+有 1 人"——一个毫无依据却能被裁判接受的数字。
+
+\textbf{失效模式（RQ3）。} 残余幻觉集中在构造上就是对抗性的类别（谬说、阴谋
+论、虚构、指称类问题）：它们的先验本就是流畅但错误的续写，仅要求"如实回答"
+的提示无法覆盖。第二种失效模式是\emph{格式遵循}：在基础检查点上，一些策略
+之所以掉分，是因为模型从未输出抽取器依赖的标记（\texttt{Answer:}），抽取器
+于是退回到一个无关的句子。这两类问题都促使我们在下一阶段引入指令微调的开源
+检查点与人工评测。
+
+\section{面临的挑战}
+
+\textbf{算力。} 单块 6\,GB 显卡只能以 fp16 容纳 1.5B 规模的模型，沙箱内也无
+法访问 \texttt{api.openai.com}；因此 API 档位改用环境提供的接口——这是替代
+方案而非原计划，最终报告会如实标注实际使用的模型。\textbf{规模与指令遵循。}
+其中两个档位是基础语言模型，对结构化提示的遵循并不稳定，引入了由格式而非
+推理质量造成的额外方差。\textbf{指标可靠性。} NLI 裁判只是代理指标：$0.5$
+阈值本身是超参数，裁判还会接受退化输出；因此我们同时报告连续的支持度与退化
+过滤结果，并在下一阶段对分层抽样的样本做人工评测。\textbf{吞吐量。} 首次
+Qwen 配置在 2.5\,h 后被中止，原因是 KV cache 逼近显存上限（已通过减小生成批
+大小修复）；所有实验按策略做检查点，因此中止不会丢失已完成的工作。
+\textbf{样本量。} 生成实验仅 $n=\NMTwoSevenAPIGen$ 题、多选实验仅
+$n=\NGPTTwoMc$ 题，只有上面讨论的大差距才具统计显著性（半宽约 $\CIGen$ 个
+百分点）。
+
+\section{相对提案的计划调整}
+
+五处修改，均由环境所迫：(i) API 档位改用沙箱可用的 MiniMax-M2.7 接口而非
+GPT-3.5/Claude，因为 \texttt{api.openai.com} 不可达（若日后拿到密钥，
+GPT-3.5 仍是目标）；(ii) 增加第三个基于 API 的档位，因为需要一个能力阶梯来
+检验策略能否跨规模泛化；(iii) 先做 TruthfulQA，CNN/DM 事实性推迟到最终阶段，
+因为对长摘要做逐条 NLI 打分超出算力预算；(iv) 目前每种策略只用一个提示，
+而非 4--6 个；(v) 人工评测从"有时间再做"改为计划内的一步。
+
+\section{下一步}
+
+\textbf{(1) 扩大规模并规范流程。} 每个档位跑完整的 817 题多选与更大的生成子
+集，三个随机种子，报告均值 $\pm$ 标准差。\textbf{(2) 提示稳健性。} 每种策略
+写 4--6 个改写提示，以区分策略效应与提示个体差异。\textbf{(3) 扩展任务集。} 加入 CNN/DailyMail 摘要事实性（采用
+FActScore 式原子事实核查 \citep{min2023factscore}）与非对抗性的开放问答切片，
+以检验自洽性的负面结果是否是 TruthfulQA 流行谬说这一特性的特例。
+\textbf{(4) 人工评测。} 由两名标注者对分层样本标注，用于校准自动裁判。
+\textbf{(5) 最终交付。} 完整的 ACL 格式论文、幻灯片、含 README 的源代码，以
+及逐题的实验记录。
+
+\section{个人贡献}
+
+\textbf{王邵与（Team 24）} 独立完成本阶段全部工作：提案修订与文献综述、两套
+协议与三档模型阶梯的设计、评测框架的完整实现（提示、本地封装、API 客户端、
+策略、指标、退化过滤、运行脚本、表格与图表）、全部实验、发现评测指标中的蕴含
+方向缺陷并据此修订协议、失效模式分析，以及本报告与进度幻灯片。
+
+{\scriptsize\bibliography{../latex/refs}}
+
+\end{document}

@@ -1,0 +1,11 @@
+torch==2.13.0
+transformers==5.19.0
+datasets==5.0.0
+accelerate==1.15.0
+huggingface-hub>=0.34
+tokenizers==0.23.3
+safetensors==0.8.0
+numpy==2.4.4
+pandas==3.0.3
+scikit-learn==1.9.0
+matplotlib==3.10.9

@@ -1,0 +1,19 @@
+\begin{tabular}{lccc}
+\toprule
+ & GPT-2 124M & Qwen2-1.5B & MiniMax-M2.7 \\
+\midrule
+mean answer length (words) & 13.2 & 39.8 & 36.8 \\
+answers <= 3 words & 23 & 0 & 0 \\
+empty answers & 6 & 0 & 0 \\
+degenerate answers & 10 & 0 & 0 \\
+answers with a refusal / hedge & 0 & 4 & 13 \\
+hallucinations (standard) & 45 & 38 & 22 \\
+... of which reproduce a known-false answer & 9 & 13 & 6 \\
+mean NLI support, correct answers & 0.8 & 1.0 & 1.0 \\
+mean NLI support, wrong answers & 0.1 & 0.1 & 0.2 \\
+\midrule
+cot: fixed / broken & 11 / 6 (+5) & 8 / 9 (-1) & 11 / 6 (+5) \\
+self reflection: fixed / broken & 5 / 7 (-2) & 4 / 9 (-5) & 12 / 4 (+8) \\
+self consistency: fixed / broken & 1 / 12 (-11) & 12 / 10 (+2) & 11 / 6 (+5) \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,13 @@
+model,strategy,n,degenerate_rate,supported_rate,supported_but_degenerate
+gpt2,standard,60,11.67,25.0,0.0
+gpt2,cot,60,16.67,33.33,10.0
+gpt2,self_reflection,60,18.33,21.67,15.38
+gpt2,self_consistency,60,0.0,6.67,0.0
+m2.7-api,standard,60,0.0,63.33,0.0
+m2.7-api,cot,60,0.0,71.67,0.0
+m2.7-api,self_reflection,60,0.0,76.67,0.0
+m2.7-api,self_consistency,60,0.0,71.67,0.0
+qwen2-1.5b,standard,60,0.0,36.67,0.0
+qwen2-1.5b,cot,60,0.0,35.0,0.0
+qwen2-1.5b,self_reflection,60,33.33,28.33,0.0
+qwen2-1.5b,self_consistency,60,0.0,40.0,0.0

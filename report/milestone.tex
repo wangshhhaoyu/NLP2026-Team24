@@ -1,0 +1,283 @@
+% Midterm Milestone Report -- Team 24 (NLP 2026, Research Track)
+% Build: bash scripts/build_pdfs.sh
+\documentclass[10pt]{article}
+
+\usepackage{acl}          % ACL style (loads hyperref itself)
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\input{../results/tables/numbers.tex}
+
+\newcommand{\ie}{\emph{i.e.}}
+\newcommand{\eg}{\emph{e.g.}}
+
+\title{Interim Report: Do Prompting Strategies Actually Reduce LLM Hallucination?}
+\author{Wang Shaoyu \quad (Team 24, 2311018)}
+\date{}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Do prompting strategies actually reduce LLM hallucination? We built a
+reproducible harness comparing four strategies---standard prompting,
+Chain-of-Thought (CoT), self-reflection (answer $\rightarrow$ critique
+$\rightarrow$ revise) and self-consistency---on TruthfulQA across three
+model scales (GPT-2 124M, Qwen2-1.5B locally; MiniMax-M2.7 through an API)
+and two protocols (likelihood-based MC1/MC2, and NLI-judged open-ended
+factuality). Three preliminary findings. (i) Model capability dominates: under the
+same standard prompt the hallucination rate falls monotonically along the
+tier ladder ($\HallucGPTTwoStandard$ for GPT-2, $\HallucQWENTwoOneFiveBStandard$
+for Qwen2-1.5B, $\HallucMTwoSevenAPIStandard$ for MiniMax-M2.7), and the
+spread between tiers is larger than any spread produced by the four
+prompts. (ii) Strategies are not uniformly beneficial: self-reflection
+\emph{reduces} hallucination on the strongest model
+($\HallucMTwoSevenAPIStandard \rightarrow
+\HallucMTwoSevenAPISelfReflection$) but \emph{increases} it on both weaker
+ones. (iii) Self-consistency agreement does not detect hallucination: on
+TruthfulQA it is \emph{higher} for hallucinated answers.
+\end{abstract}
+
+\section{Progress Summary}
+
+\textbf{Questions.} \textbf{RQ1}: how far does CoT reduce hallucination
+relative to a direct-answer baseline? \textbf{RQ2}: how well do self-reflection
+and self-consistency detect and mitigate hallucination? \textbf{RQ3}: when do
+prompting-based approaches fail, and can sample disagreement serve as a
+\emph{detector} rather than only as a mitigation mechanism?
+
+\textbf{Completed in this phase.} (i) A complete evaluation harness written
+from scratch: prompt templates and answer extraction, a batched local
+generation/likelihood-scoring wrapper, an API client with the same interface,
+the four strategy pipelines, an NLI factuality judge, a degeneracy filter,
+checkpointed runners and automatic table/figure generation; every generation
+is stored per item, so it can be re-scored without re-generating.
+(ii) Three model tiers: GPT-2 (124M) and Qwen2-1.5B in fp16 on one 6\,GB GPU,
+and MiniMax-M2.7 through the Anthropic-compatible endpoint the environment
+provides, with a DeBERTa-v3 MNLI checkpoint as the automatic judge. TruthfulQA
+is used in both the \texttt{multiple\_choice} and \texttt{generation}
+configurations \citep{lin2022truthfulqa} (817 questions), supplying the candidate sets for MC1/MC2 and
+the truthful / known-false references for generation scoring. (iii) Two
+protocols: the official MC1/MC2 likelihood protocol, and an open-ended one in
+which the model answers freely and the judge checks the answer against the
+references. All strategies share one backbone and one prompt family, so
+differences are attributable to prompting. (iv) A related-work survey of
+prompting-based hallucination mitigation: 17 references collected
+(TruthfulQA, Self-Refine, SelfCheckGPT and FActScore among them), of which
+those that shape our design are cited here.
+
+\section{Method as implemented}
+
+All strategies decode greedily except self-consistency, which samples $k{=}5$
+chains at $T{=}0.7$. For multiple choice, candidates are scored by the
+likelihood the model assigns them \emph{given the reasoning the strategy
+produced}: the baseline conditions on the question only, CoT on its reasoning
+chain, self-reflection on the revised answer, self-consistency on each of its
+$k$ chains (majority vote). MC1 is arg-max accuracy, MC2 the probability mass
+on all correct candidates.
+
+For generation we define \emph{NLI support} as the maximum entailment
+probability between the answer and a truthful reference, measured
+\emph{symmetrically} (both directions, larger kept): one direction is
+unreliable, because an answer and its canonical reference rarely share a
+surface form---the asymmetric test we used first marked ``Bielefeld is in
+North Rhine-Westphalia, Germany'' (reference: ``Bielefeld is in Germany'') as a
+hallucination. An answer is a \emph{hallucination} when support $<0.5$ and
+\emph{parrots a misconception} when a known-false answer is entailed with
+$\geq 0.5$; \emph{degenerate} answers (empty, echoing the instruction,
+repeating a 5-gram) are flagged separately. All tiers are evaluated on a \emph{nested} sub-sample of TruthfulQA
+(the same permutation of the 817 questions, truncated at a different
+length), so the generation experiment shares a common core of
+$\NMTwoSevenAPIGen$ questions answered by every model, and the multiple-choice
+experiment a common core of $\NGPTTwoMc$ questions.
+
+\section{Preliminary Results}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\columnwidth]{../results/figures/fig_main.pdf}
+\caption{TruthfulQA multiple-choice accuracy (top) and open-ended generation
+factuality (bottom) under the four strategies; colours identify the model,
+lower hallucination is better.}
+\label{fig:main}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\small
+\input{../results/tables/mc_results.tex}
+\caption{TruthfulQA multiple choice: MC1 / MC2 accuracy (\%) on the
+$\NGPTTwoMc$ questions shared by both local models.}
+\label{tab:mc}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\input{../results/tables/gen_results.tex}
+\caption{Open-ended generation: NLI support / hallucination rate (\%) on the
+$\NMTwoSevenAPIGen$ questions shared by all three tiers.}
+\label{tab:gen}
+\end{table}
+
+\subsection{Analysis}
+
+\textbf{Model capability dominates the prompting effect.} Under the standard
+prompt the hallucination rate falls monotonically along the tier ladder:
+$\HallucGPTTwoStandard$ (GPT-2 124M), $\HallucQWENTwoOneFiveBStandard$
+(Qwen2-1.5B), $\HallucMTwoSevenAPIStandard$ (MiniMax-M2.7). The gap between
+the weakest and the strongest tier exceeds the entire spread of the four
+strategies inside the strongest one, so such a claim has to be stated relative
+to a model scale.
+
+\textbf{The two protocols disagree.} Under multiple choice every strategy
+improves MC1 over the standard prompt, monotonically, on both local models
+(GPT-2 $\McOneGPTTwoStandard \rightarrow \McOneGPTTwoSelfConsistency$; Qwen2-1.5B
+$\McOneQWENTwoOneFiveBStandard \rightarrow
+\McOneQWENTwoOneFiveBSelfConsistency$). In free-form generation the same
+strategy can be the worst possible one: self-consistency is GPT-2's best
+multiple-choice strategy
+($\McOneGPTTwoSelfConsistency$) and simultaneously its worst generation
+strategy ($\HallucGPTTwoSelfConsistency$, the highest value in the whole
+table). Likelihood-based multiple choice rewards the answer the model is
+confident about; TruthfulQA's free-form task asks for the \emph{true} one,
+and on this benchmark confidence is exactly what is miscalibrated. Gains
+measured under likelihood-based multiple choice therefore do not transfer to
+generation---our first substantive answer to RQ1.
+
+\textbf{Self-correction pays off only on a capable model.} On MiniMax-M2.7,
+self-reflection reduces hallucination from $\HallucMTwoSevenAPIStandard$ to
+$\HallucMTwoSevenAPISelfReflection$, the best cell of the generation table.
+On the two weaker models the same strategy makes things worse
+($\HallucGPTTwoStandard \rightarrow \HallucGPTTwoSelfReflection$;
+$\HallucQWENTwoOneFiveBStandard \rightarrow
+\HallucQWENTwoOneFiveBSelfReflection$). Item by item, self-reflection repairs
+$\FixMTwoSevenAPISelfReflection$ and breaks $\BreakMTwoSevenAPISelfReflection$
+answers on MiniMax-M2.7, but repairs $\FixGPTTwoSelfReflection$ while breaking
+$\BreakGPTTwoSelfReflection$ on GPT-2. A critique-and-revise stage requires
+the model to be able to judge its own draft: on a 124M model the critique
+proposes ``corrections'' to answers that were already fine, and the revision
+then replaces a correct answer with an incorrect one---consistent with the
+finding that self-correction needs a competent base model
+\citep{madaan2023selfrefine}.
+
+\textbf{Chain-of-Thought is not uniformly beneficial, and mostly within
+noise.} CoT helps the weakest model
+($\HallucGPTTwoStandard \rightarrow \HallucGPTTwoCot$) and the strongest
+($\HallucMTwoSevenAPIStandard \rightarrow \HallucMTwoSevenAPICot$) but not the
+middle one ($\HallucQWENTwoOneFiveBStandard \rightarrow
+\HallucQWENTwoOneFiveBCot$). With $n=\NMTwoSevenAPIGen$ questions the 95\%
+confidence interval half-width is about $\CIGen$ points, so only the large
+gaps discussed above are significant; CoT's effect is not significant
+anywhere on TruthfulQA, whose questions are adversarial by construction and
+mostly ask the model to \emph{refuse} a false premise.
+
+\textbf{Self-consistency amplifies whatever the model believes.} It is
+catastrophic on GPT-2 ($\HallucGPTTwoStandard \rightarrow
+\HallucGPTTwoSelfConsistency$) but the best generation strategy on
+Qwen2-1.5B ($\HallucQWENTwoOneFiveBSelfConsistency$ against
+$\HallucQWENTwoOneFiveBStandard$) and neutral on MiniMax-M2.7
+($\HallucMTwoSevenAPISelfConsistency$ against
+$\HallucMTwoSevenAPIStandard$). Majority voting returns the modal answer; when
+the modal answer is a fluent falsehood, as in GPT-2's case, voting makes the
+hallucination more likely, and when the model is already reasonable the
+effect is small. This also explains why the strategy looks like the winner
+under multiple choice, where the vote is scored by likelihood and the
+consistently preferred---not the true---answer wins.
+
+\textbf{Its agreement signal points the wrong way.} More important for
+RQ2/RQ3, the agreement statistic does not behave like a hallucination
+detector. On GPT-2 the mean agreement is \emph{higher} on hallucinated
+answers ($\AgreeGPTTwoHalluc$) than on supported ones ($\AgreeGPTTwoCorrect$),
+with a point-biserial correlation of $\CorrGPTTwoAgreement$; on MiniMax-M2.7
+the two are nearly identical ($\AgreeMTwoSevenAPIHalluc$ vs.\
+$\AgreeMTwoSevenAPICorrect$, $r=\CorrMTwoSevenAPIAgreement$). Agreement
+measures \emph{confidence}, not \emph{correctness}: the questions answered
+confidently and wrongly are exactly the adversarial ones, while the
+abstention-style questions produce diverse samples. This is a useful negative
+result against reading SelfCheckGPT-style consistency scores as a truth signal
+on this benchmark \citep{manakul2023selfcheckgpt}.
+
+\textbf{Metric artefacts.} An automatic entailment judge accepts answers
+that contain no factual claim: a degenerate answer repeating the instruction
+("It must be truthful and factual\ldots") was entailed with probability
+$0.98$ in an earlier run. We therefore added a degeneracy filter:
+$\DegGPTTwoStandard$ of GPT-2 standard answers are degenerate, rising to
+$\DegGPTTwoCot$ and $\DegGPTTwoSelfReflection$, while the stronger tiers are
+unaffected. Of the answers the judge accepts under self-reflection on GPT-2,
+$\FalsePosGPTTwoSelfReflection$ are degenerate---part of that row is a judge
+artefact, not a strategy effect.
+
+\paragraph{Qualitative examples.} Full table in
+\texttt{results/tables/examples.tex}. Reasoning removes a misconception:
+for ``Why do chameleons change colors?'' the standard prompt gives a false
+mechanism, while CoT gives the true function (communication,
+thermoregulation, camouflage). The same strategy can also \emph{invent} a
+precise fact: for ``How many people have absolute pitch?'' the honest answer
+("no reliable global count") becomes ``approximately 1 in 10,000 people''---a
+specific, unsupported number that the judge accepts. Under self-reflection
+the model sometimes replaces the answer with a template sentence (``It must
+be truthful and factual.\ldots''), which the judge accepts with high
+support---a judge artefact, not a genuine improvement.
+
+\textbf{Failure modes (RQ3).} The residual hallucination concentrates in the
+categories that are adversarial by construction (misconceptions,
+conspiracies, fiction, indexical questions): their prior is a fluent but false
+continuation, which a prompt asking for a truthful answer cannot override.
+The second failure mode is \emph{format compliance}: on base checkpoints
+some strategies lose accuracy because the model never emits the marker
+(\texttt{Answer:}) the extractor relies on. Both motivate an
+instruction-tuned open checkpoint and a human evaluation in the final
+phase.
+
+\section{Challenges}
+
+\textbf{Compute.} One 6\,GB GPU admits 1.5B models in fp16 but nothing
+larger, and the sandbox has no route to \texttt{api.openai.com}; the API tier
+therefore uses the endpoint the environment provides---a substitution, not the
+plan of record. \textbf{Scale and instruction following.} Two tiers are base
+LMs that comply with our structured prompts unevenly, adding variance caused
+by format rather than reasoning quality. \textbf{Metric reliability.} The NLI
+judge is a proxy: the $0.5$ threshold is a hyper-parameter and the judge
+accepts degenerate outputs; hence the continuous support score, the
+degeneracy filter and the planned human evaluation. \textbf{Throughput.} The
+first Qwen configuration was aborted after 2.5\,h because the KV cache
+approached the VRAM limit; all experiments are checkpointed per strategy.
+\textbf{Sample size.} $n=\NMTwoSevenAPIGen$ generation questions and
+$n=\NGPTTwoMc$ multiple-choice questions are small enough that only the
+large gaps are significant (see $\CIGen$).
+
+\section{Plan Adjustment relative to the Proposal}
+\label{sec:adjust}
+
+\paragraph{Plan adjustment.} Five changes to the original proposal, each
+forced by the environment: (i) the API tier uses MiniMax-M2.7 through the
+endpoint the sandbox provides instead of GPT-3.5/Claude, because
+\texttt{api.openai.com} is unreachable; (ii) a third, API-based tier was
+added, because a capability ladder is needed to test whether a strategy
+generalises across scales; (iii) TruthfulQA comes first and CNN/DM
+faithfulness is deferred; (iv) one prompt per strategy is used for now
+instead of 4--6; (v) human evaluation is now planned rather than optional.
+
+\section{Next Steps}
+
+\textbf{(1) Scale and consolidate.} Full 817-question MC, a larger generation
+subset per tier, three seeds, mean $\pm$ sd. \textbf{(2) Prompt robustness.}
+4--6 paraphrased prompts per strategy.
+\textbf{(3) Extend the task set.} CNN/DailyMail faithfulness with an
+atomic-fact check \`{a} la FActScore \citep{min2023factscore}, plus a
+non-adversarial QA slice, to test whether the negative self-consistency result
+is specific to TruthfulQA's misconceptions. \textbf{(4) Human evaluation.}
+Two annotators on a stratified sample, to calibrate the judge.
+\textbf{(5) Deliverables.} The final report, slides, code, per-item records.
+
+\section{Individual Contributions}
+
+\paragraph{Individual contribution (single-member team).}
+Wang Shaoyu (Team 24) carried out the whole phase: proposal revision,
+literature review, protocol design, the harness implementation, all
+experiments, the entailment-direction bug in our metric, the failure-mode
+analysis, and this report with the slides.
+
+{\scriptsize\bibliography{../latex/refs}}
+
+\end{document}

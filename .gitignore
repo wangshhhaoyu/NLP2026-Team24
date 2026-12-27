@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+env/
+
+# Editors / OS
+.vscode/
+.idea/
+~$*
+.DS_Store
+
+# LaTeX aux files
+report/*.aux
+report/*.log
+report/*.out
+report/*.bbl
+report/*.blg
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+slides/*.aux
+slides/*.log
+slides/*.out
+slides/*.nav
+slides/*.snm
+slides/*.toc
+slides/*.vrb
+slides/*.pdf
+report/*.pdf
+report/*.bbl
+report/*.blg
+report/figures/
+slides/*.bbl
+*.bbl
+# copies of the bibliography style, copied in by scripts/build_pdfs.sh
+report/acl_natbib.bst
+slides/acl_natbib.bst
+
+# Chinese-titled deliverable copies: kept on disk for submission, but the
+# repository keeps only the English names the assignment prescribes.
+midterm/*_中期报告.pdf
+midterm/*_中期幻灯片.pdf
+midterm/*_中期报告_中文版.pdf
+midterm/*_跨模型案例分析.pdf
+midterm/NLP2026_Team24_Research/*_中期报告.pdf
+midterm/NLP2026_Team24_Research/*_中期幻灯片.pdf
+midterm/NLP2026_Team24_Research/Midterm/*_中期报告.pdf
+midterm/NLP2026_Team24_Research/Midterm/*_中期幻灯片.pdf
+midterm/NLP2026_Team24_Research/Additional/*.pdf
+
+# scratch files from the working session
+scripts/_min.py
+scripts/_tmp_api.py
+
+# Local secrets
+.env
