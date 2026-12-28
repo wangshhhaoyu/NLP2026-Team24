@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the midterm report and progress slides from LaTeX sources.
+# Build the midterm report (and its appendix) from LaTeX sources.
 #
 #   bash scripts/build_pdfs.sh
 #
@@ -12,7 +12,6 @@ cd "$ROOT"
 # The ACL style files live in ./acl; acl.sty is installed in the user's local
 # texmf tree (see README), the .bst must be next to the .tex for bibtex.
 cp acl/acl_natbib.bst report/ 2>/dev/null || true
-cp acl/acl_natbib.bst slides/ 2>/dev/null || true
 
 echo "==> regenerating tables and figures"
 python scripts/make_report_assets.py
@@ -33,12 +32,6 @@ xelatex -interaction=nonstopmode milestone_zh.tex >/dev/null
 xelatex -interaction=nonstopmode milestone_zh.tex >/dev/null
 cd "$ROOT"
 
-echo "==> building slides/milestone_slides.tex"
-cd slides
-xelatex -interaction=nonstopmode milestone_slides.tex >/dev/null
-xelatex -interaction=nonstopmode milestone_slides.tex >/dev/null
-cd "$ROOT"
-
 echo "==> building report/case_study_zh.tex (cross-model case study, appendix)"
 cd report
 xelatex -interaction=nonstopmode case_study_zh.tex >/dev/null
@@ -46,11 +39,10 @@ xelatex -interaction=nonstopmode case_study_zh.tex >/dev/null
 cd "$ROOT"
 
 # ---------------------------------------------------------------- names ---
-# The deliverable PDFs are published under Chinese names; the two names the
-# assignment prescribes (Team24_Milestone.pdf / Team24_Milestone_Slides.pdf)
-# are kept as copies inside the submission folder.
+# The deliverable PDFs are published under Chinese names; the name the
+# assignment prescribes (Team24_Milestone.pdf) is kept as a copy inside the
+# submission folder.
 CN_REPORT="Team24_中期报告.pdf"
-CN_SLIDES="Team24_中期幻灯片.pdf"
 CN_REPORT_ZH="Team24_中期报告_中文版.pdf"
 CN_CASESTUDY="Team24_跨模型案例分析.pdf"
 
@@ -70,9 +62,9 @@ copy_or_warn() {
 mkdir -p midterm
 # drop the old English-named copies so that only one naming scheme is shipped
 rm -f midterm/Team24_Milestone.pdf midterm/Team24_Milestone_Slides.pdf \
-      midterm/Team24_Milestone_ZH.pdf midterm/Team24_CaseStudy_CrossModel.pdf
+      midterm/Team24_Milestone_ZH.pdf midterm/Team24_CaseStudy_CrossModel.pdf \
+      midterm/*_中期幻灯片.pdf
 copy_or_warn report/milestone.pdf "midterm/$CN_REPORT"
-copy_or_warn slides/milestone_slides.pdf "midterm/$CN_SLIDES"
 copy_or_warn report/milestone_zh.pdf "midterm/$CN_REPORT_ZH"
 copy_or_warn report/case_study_zh.pdf "midterm/$CN_CASESTUDY"
 
@@ -80,12 +72,13 @@ copy_or_warn report/case_study_zh.pdf "midterm/$CN_CASESTUDY"
 SUB="midterm/NLP2026_Team24_Research"
 if [ -d "$SUB" ]; then
     mkdir -p "$SUB/Additional"
+    # the progress slides are no longer part of the delivery
+    rm -f "$SUB"/Team24_Milestone_Slides.pdf "$SUB"/*_中期幻灯片.pdf \
+          "$SUB"/Midterm/*_中期幻灯片.pdf
     # the names the assignment prescribes
     cp report/milestone.pdf "$SUB/Team24_Milestone.pdf"
-    cp slides/milestone_slides.pdf "$SUB/Team24_Milestone_Slides.pdf"
     # the same files under their Chinese names
     cp report/milestone.pdf "$SUB/$CN_REPORT"
-    cp slides/milestone_slides.pdf "$SUB/$CN_SLIDES"
     # supplementary material
     cp report/milestone_zh.pdf "$SUB/Additional/$CN_REPORT_ZH"
     cp report/case_study_zh.pdf "$SUB/Additional/$CN_CASESTUDY"
@@ -99,9 +92,7 @@ if [ -d "$SUB" ]; then
     # phase 2 material also inside its phase folder
     mkdir -p "$SUB/Midterm"
     cp report/milestone.pdf "$SUB/Midterm/Team24_Milestone.pdf"
-    cp slides/milestone_slides.pdf "$SUB/Midterm/Team24_Milestone_Slides.pdf"
     cp report/milestone.pdf "$SUB/Midterm/$CN_REPORT"
-    cp slides/milestone_slides.pdf "$SUB/Midterm/$CN_SLIDES"
 fi
 
 echo "==> done"
