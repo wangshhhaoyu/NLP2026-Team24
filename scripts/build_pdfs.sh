@@ -40,7 +40,9 @@ cd "$ROOT"
 
 echo "==> building the Chinese progress slides"
 python scripts/make_slides.py
-python scripts/export_pptx_pdf.py
+# A PDF of the deck is not part of the delivery.  Run
+#   python scripts/export_pptx_pdf.py
+# on demand if you want one for a quick look (it drives PowerPoint through COM).
 
 # ---------------------------------------------------------------- names ---
 # The assignment prescribes English file names for everything that is
@@ -48,8 +50,7 @@ python scripts/export_pptx_pdf.py
 REPORT="Team24_Milestone.pdf"          # milestone report (English, ACL style)
 REPORT_ZH="Team24_Milestone_ZH.pdf"    # the same report in Chinese
 CASESTUDY="Team24_CaseStudy_CrossModel.pdf"  # cross-model case study appendix
-SLIDES="Team24_Milestone_Slides.pdf"   # progress slides (7 pages, Chinese)
-SLIDES_PPTX="Team24_Milestone_Slides.pptx"
+SLIDES_PPTX="Team24_Milestone_Slides.pptx"   # progress slides (7 pages, Chinese)
 
 # Copy helper: a PDF that is open in a viewer cannot be overwritten on
 # Windows.  In that case we stage the new file next to it as "<name>.new.pdf"
@@ -82,7 +83,7 @@ if [ -d "$SUB" ]; then
     # phase 2 material also inside its phase folder
     mkdir -p "$SUB/Midterm"
     cp report/milestone.pdf "$SUB/Midterm/$REPORT"
-    cp slides/Team24_Milestone_Slides.pdf "$SUB/Midterm/$SLIDES"
+    # only the editable deck is delivered; no PDF copy of the slides
     cp slides/Team24_Milestone_Slides.pptx "$SUB/Midterm/$SLIDES_PPTX"
 fi
 

@@ -14,8 +14,7 @@
 | 文件 | 内容 | 要求 |
 |---|---|---|
 | `Team24_Milestone.pdf` | 中期报告（ACL 模板，英文，5 页） | 2–3 页 ⚠️ 实际 5 页 |
-| `Team24_Milestone_Slides.pdf` | 进展汇报幻灯片（全中文，7 页） | ⚠️ 建议 ≤ 5 页，实际 7 页（完整汇报版） |
-| `Team24_Milestone_Slides.pptx` | 同一份幻灯片的可编辑版本（讲稿写在每页备注里） | — |
+| `Team24_Milestone_Slides.pptx` | 进展汇报幻灯片（全中文，7 页；讲稿写在每页备注里） | ⚠️ 建议 ≤ 5 页，实际 7 页（完整汇报版） |
 
 报告章节：Progress Summary / Related Work and Research Gap / Research
 Hypotheses / Benchmark and prompt templates / Method as implemented /
