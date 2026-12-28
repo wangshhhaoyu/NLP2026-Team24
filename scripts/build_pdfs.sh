@@ -64,13 +64,8 @@ copy_or_warn() {
     fi
 }
 
-mkdir -p midterm
-copy_or_warn report/milestone.pdf "midterm/$REPORT"
-copy_or_warn report/milestone_zh.pdf "midterm/$REPORT_ZH"
-copy_or_warn report/case_study_zh.pdf "midterm/$CASESTUDY"
-copy_or_warn slides/Team24_Milestone_Slides.pdf "midterm/$SLIDES"
-
-# Keep the submission folder in sync with the freshly built PDFs.
+# The deliverables live in the submission folder only -- no copies at the top
+# level, so nothing can drift out of sync.
 SUB="midterm/NLP2026_Team24_Research"
 if [ -d "$SUB" ]; then
     mkdir -p "$SUB/Additional"

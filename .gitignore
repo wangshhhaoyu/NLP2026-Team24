@@ -39,9 +39,6 @@ slides/acl_natbib.bst
 
 # build artefacts of the slide deck (the delivery copies are tracked)
 slides/*.pptx
-# working copies of the deliverables; the tracked ones live in the submission
-# folder midterm/NLP2026_Team24_Research/
-midterm/*.pdf
 # staged copies produced when a deliverable PDF is open in a viewer
 midterm/*.new.pdf
 midterm/NLP2026_Team24_Research/*.new.pdf
