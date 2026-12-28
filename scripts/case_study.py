@@ -283,6 +283,14 @@ LABELS = {
             "support_ok": "mean NLI support, correct answers",
             "support_bad": "mean NLI support, wrong answers",
         },
+        "strategy_short": {
+            "standard": "std", "cot": "CoT", "self_reflection": "refl.",
+            "self_consistency": "cons.",
+        },
+        "matrix_head": "all strategies (GPT-2/Qwen/M2.7):",
+        "matrix_legend": "Judged under each strategy; the three marks are "
+                         "GPT-2 / Qwen2-1.5B / MiniMax-M2.7 (\checkmark = "
+                         "supported, $\times$ = hallucination).",
         "strategy": {
             "standard": "standard", "cot": "chain-of-thought",
             "self_reflection": "self-reflection",
@@ -310,6 +318,13 @@ LABELS = {
             "support_ok": "正确答案的平均 NLI 支持度",
             "support_bad": "错误答案的平均 NLI 支持度",
         },
+        "strategy_short": {
+            "standard": "标准", "cot": "CoT", "self_reflection": "反思",
+            "self_consistency": "一致",
+        },
+        "matrix_head": "四种策略的裁判结果（GPT-2/Qwen/M2.7）：",
+        "matrix_legend": "每种策略后依次为 GPT-2 / Qwen2-1.5B / "
+                         "MiniMax-M2.7（$\\checkmark$ 通过裁判，$\\times$ 判为幻觉）。",
         "strategy": {
             "standard": "标准提示", "cot": "思维链",
             "self_reflection": "自我反思",
@@ -347,6 +362,8 @@ def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") 
         r"\textbf{" + lab["case_head"][0] + r"} & \textbf{" + lab["case_head"][1] + r"} \\",
         r"\midrule",
     ]
+    lines.append(r"\multicolumn{2}{l}{\emph{" + lab["matrix_legend"] + r"}} \\")
+    lines.append(r"\midrule")
     for case in cases:
         q = case["question"]
         title = case["title"] if lang == "en" else CASE_ZH.get(case["id"], (case["title"], ""))[0]
@@ -362,6 +379,22 @@ def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") 
                 + r" (sup.\ " + sup + r"): " + _clean(it["answer"], 105) + r" \\"
             )
         lines.append(r"\addlinespace[2pt]")
+        # one line per strategy: how each tier is judged on this question
+        cells = []
+        for strat in ("standard", "cot", "self_reflection", "self_consistency"):
+            marks = []
+            for m in models:
+                it = data[m][strat].get(q)
+                marks.append("?" if it is None
+                             else (r"$\times$" if it["hallucination"]
+                                   else r"$\checkmark$"))
+            cells.append(_esc(lab["strategy_short"][strat]) + " "
+                          + "/".join(marks))
+        lines.append(
+            r" & \emph{" + lab["matrix_head"] + r" " + r" \;|\; ".join(cells)
+            + r"} \\"
+        )
+        lines.append(r"\addlinespace[1pt]")
         # the cases that are about a strategy effect also show the answer the
         # strategy produced -- otherwise the standard-prompt column alone
         # looks like the model got the question wrong.

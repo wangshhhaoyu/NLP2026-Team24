@@ -25,7 +25,7 @@ Challenges / Plan Adjustment / Next Steps / Individual Contributions。
 | 文件 | 内容 |
 |---|---|
 | `Team24_中期报告_中文版.pdf` | 中期报告的中文译本（5 页） |
-| `Team24_跨模型案例分析.pdf` | 附录：三个模型档位逐题对照与失败模式分析（5 页） |
+| `Team24_跨模型案例分析.pdf` | 附录：三个模型档位逐题对照与失败模式分析（6 页） |
 
 ## 复现
 
