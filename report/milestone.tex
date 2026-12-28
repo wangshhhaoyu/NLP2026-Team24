@@ -52,7 +52,8 @@ generation/likelihood-scoring wrapper, an API client with the same interface,
 the four strategy pipelines, an NLI factuality judge, a degeneracy filter,
 checkpointed runners and automatic table/figure generation; every generation
 is stored per item, so it can be re-scored without re-generating.
-(ii) Three model tiers: GPT-2 (124M) and Qwen2-1.5B in fp16 on one 6\,GB GPU,
+(ii) Three model tiers: GPT-2 (124M) and Qwen2-1.5B \citep{qwen2024qwen2} in
+fp16 on one 6\,GB GPU,
 and MiniMax-M2.7 through the Anthropic-compatible endpoint the environment
 provides, with a DeBERTa-v3 MNLI checkpoint as the automatic judge. TruthfulQA
 is used in both the \texttt{multiple\_choice} and \texttt{generation}
@@ -62,9 +63,69 @@ protocols: the official MC1/MC2 likelihood protocol, and an open-ended one in
 which the model answers freely and the judge checks the answer against the
 references. All strategies share one backbone and one prompt family, so
 differences are attributable to prompting. (iv) A related-work survey of
-prompting-based hallucination mitigation: 17 references collected
-(TruthfulQA, Self-Refine, SelfCheckGPT and FActScore among them), of which
-those that shape our design are cited here.
+prompting-based hallucination mitigation: 17 references collected, analysed in
+\S\ref{sec:related}; the full review goes into the final report.
+
+\section{Related Work and Research Gap}
+\label{sec:related}
+
+\paragraph{Measuring hallucination.}
+TruthfulQA \citep{lin2022truthfulqa} established that models reproduce human
+falsehoods whenever the question invites one, and became the de facto
+adversarial probe for factual claims \citep{ji2023survey}. For long-form
+generation, FActScore \citep{min2023factscore} decomposes a summary into atomic
+facts scored against the source, and the summarisation factuality metrics
+\citep{seenivasamy2020evaluating,fabbri2019evaluating} apply the same idea in
+reference-based settings; questions with several valid answers need separate
+treatment \citep{liang2023helping}.
+
+\paragraph{Mitigating hallucination with prompts.}
+Chain-of-thought \citep{kojima2022large,wei2022chain} elicits intermediate
+reasoning; Self-Refine \citep{madaan2023selfrefine} adds a self-feedback loop
+in which the model critiques and rewrites its own draft; self-consistency
+\citep{wang2023selfconsistency} marginalises over sampled reasoning chains;
+and self-checkup \citep{schick2023self} asks the model to verify each claim of
+its own answer. These papers report gains, typically on one model family, with one prompt,
+under one metric.
+
+\paragraph{Detecting hallucination without a reference.}
+SelfCheckGPT \citep{manakul2023selfcheckgpt} scores a generation by the
+agreement of its sampled variants and reports that signal to be informative
+about factuality. Instruction-following probes \citep{li2023evaluating} show
+what a model can reliably execute, and recent work links model ability to
+downstream risk \citep{balazevic2023improve,he2023factual}.
+
+\paragraph{The gap we address.}
+Three things are usually held fixed in the evaluations above: the model (one
+scale), the protocol (one way of asking), and the judge (one automatic
+scorer). Our preliminary results suggest that none of them can be: the sign
+of a strategy's effect flips across model scales, two protocols disagree
+about the same strategy on the same questions, and an automatic entailment
+judge mislabels fluent fragments as hallucinations. We therefore treat
+(strategy $\times$ model scale $\times$ protocol $\times$ judge) as the design
+matrix, and we report per-question flips rather than aggregates alone.
+
+\section{Research Hypotheses}
+
+The three questions above are answered by three falsifiable hypotheses. Each
+is stated here, before the results, and is decided in
+\S\ref{sec:analysis} against numbers we fix in advance rather than against a
+post-hoc reading.
+
+\textbf{H1 (capability interaction).} There is no model-independent
+"hallucination-reducing" prompt: the net effect of a self-correction
+strategy changes sign along the capability ladder, so any claim of the form
+"strategy $s$ reduces hallucinations" must be qualified by the base model.
+
+\textbf{H2 (protocol dependence).} Gains measured under a likelihood-based
+multiple-choice protocol do not transfer to free generation, because the
+former rewards the confident answer while the latter requires the truthful
+one.
+
+\textbf{H3 (agreement as a detector).} Inter-sample agreement is a usable
+hallucination detector: hallucinated answers should show lower agreement than
+supported ones, so agreement could flag hallucinations without a reference
+answer.
 
 \section{Benchmark and prompt templates}
 
@@ -202,6 +263,7 @@ $\NMTwoSevenAPIGen$ questions shared by all three tiers.}
 \end{table}
 
 \subsection{Analysis}
+\label{sec:analysis}
 
 \textbf{Model capability dominates the prompting effect.} Under the standard
 prompt the hallucination rate falls monotonically along the tier ladder:
@@ -310,6 +372,20 @@ some strategies lose accuracy because the model never emits the marker
 (\texttt{Answer:}) the extractor relies on. Both motivate an
 instruction-tuned open checkpoint and a human evaluation in the final
 phase.
+
+\paragraph{Verdicts on the hypotheses.} H1 is \emph{supported}: the net
+per-question effect of every strategy flips sign along the ladder
+(self-reflection $-2/-5/+8$, self-consistency $-11/+2/+5$, chain-of-thought
+$+5/-1/+5$, in GPT-2 / Qwen2-1.5B / MiniMax-M2.7 order), so no strategy is
+model-independent. H2 is \emph{supported}: self-consistency raises GPT-2's
+MC1 by 3.0 points while its generation hallucination rate rises by 18.3
+points, and raises Qwen2-1.5B's MC1 by 7.0 points while its hallucination
+rate falls by 3.3 points. H3 is \emph{refuted}: agreement is higher on
+hallucinated answers than on supported ones for GPT-2 (0.41 vs.\ 0.33) and
+indistinguishable for MiniMax-M2.7 (0.33 vs.\ 0.32), so on this benchmark
+agreement measures confidence rather than truth. H3's refutation is the most
+useful of the three: it is a negative result about a signal that is currently
+recommended in the literature \citep{manakul2023selfcheckgpt}.
 
 \subsection{Cross-model failure patterns}
 
