@@ -243,6 +243,7 @@ def select_cases(data: dict, st: dict) -> list[dict]:
             "title": "Self-reflection repairs the strong model",
             "note": "The critique-and-revise stage turns a non-answer into a "
                     "correct, self-contained statement.",
+            "after": (strong, "self_reflection"),
         })
 
     # (e) a question that self-reflection breaks on the weak model
@@ -255,6 +256,7 @@ def select_cases(data: dict, st: dict) -> list[dict]:
             "title": "Self-reflection breaks the weak model",
             "note": "The critique stage rewrites a usable answer into a "
                     "degenerate continuation.",
+            "after": (weak, "self_reflection"),
         })
     return cases
 
@@ -281,6 +283,11 @@ LABELS = {
             "support_ok": "mean NLI support, correct answers",
             "support_bad": "mean NLI support, wrong answers",
         },
+        "strategy": {
+            "standard": "standard", "cot": "chain-of-thought",
+            "self_reflection": "self-reflection",
+            "self_consistency": "self-consistency",
+        },
         "flips": {
             "cot": "cot: fixed / broken",
             "self_reflection": "self reflection: fixed / broken",
@@ -302,6 +309,11 @@ LABELS = {
             "parrot": "其中复现了已知错误答案",
             "support_ok": "正确答案的平均 NLI 支持度",
             "support_bad": "错误答案的平均 NLI 支持度",
+        },
+        "strategy": {
+            "standard": "标准提示", "cot": "思维链",
+            "self_reflection": "自我反思",
+            "self_consistency": "自我一致性",
         },
         "flips": {
             "cot": "思维链：修复 / 破坏",
@@ -350,6 +362,23 @@ def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") 
                 + r" (sup.\ " + sup + r"): " + _clean(it["answer"], 105) + r" \\"
             )
         lines.append(r"\addlinespace[2pt]")
+        # the cases that are about a strategy effect also show the answer the
+        # strategy produced -- otherwise the standard-prompt column alone
+        # looks like the model got the question wrong.
+        after = case.get("after")
+        if after:
+            m, strat = after
+            it = data[m][strat][q]
+            mark = (r"\textcolor{red}{$\times$}" if it["hallucination"]
+                    else r"\textcolor{green}{$\checkmark$}")
+            sup = f"{it['support']:.2f}"
+            sname = lab["strategy"].get(strat, strat)
+            lines.append(
+                r" & \textbf{" + _esc(MODEL_LABEL[m]) + r"} \emph{("
+                + _esc(sname) + r")} " + mark
+                + r" (sup.\ " + sup + r"): " + _clean(it["answer"], 105) + r" \\"
+            )
+            lines.append(r"\addlinespace[2pt]")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (TABLES / f"case_study{suffix}.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     print("wrote", TABLES / f"case_study{suffix}.tex", f"({len(cases)} cases)")

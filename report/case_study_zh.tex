@@ -119,13 +119,17 @@ MiniMax-M2.7 $+11/-6$（净 $+5$）。
 \section{逐题对照}
 
 表~\ref{tab:cases} 给出五道代表性题目在三个档位上的标准提示输出（$\times$
-幻觉、$\checkmark$ 通过裁判，括号内为 NLI 支持度）。
+幻觉、$\checkmark$ 通过裁判，括号内为 NLI 支持度）。案例 D 与 E 关注的是"自我
+反思改变了哪个模型的结果"，因此表上还额外列出了该模型在自我反思\emph{之后}的
+回答——只看标准提示那一列会误以为最强档位答错了这两题，其实那是策略生效前的
+状态，而且其中一部分还是裁判假象（见下）。
 
 \begin{table}[h]
 \centering
 \small
 \input{../results/tables/case_study_zh.tex}
-\caption{五道代表性题目的跨模型对照（标准提示）。}
+\caption{五道代表性题目的跨模型对照（标准提示下的输出；案例 D、E 另列出该模型
+在自我反思之后的回答）。}
 \label{tab:cases}
 \end{table}
 
@@ -155,6 +159,11 @@ necessary, handle it gently..."，支持度 0.00，被判为幻觉），修订�
 有一半的收益其实来自\emph{完整性}：批判环节逼模型把答案重述成一个自足的句子，
 而裁判对残缺答案一向苛刻。
 
+需要特别说明的是：这条标准答案的\emph{内容其实是对的}（"必要时轻轻接触、之后
+洗手"确实是对的），它被判成幻觉只是因为它是一段没有完整断言的残句——这是典型
+的裁判假象，而不是知识错误。同一个题上 GPT-2 干脆输出空答案。所以这一行里
+"最强模型反而最差"的观感，既不是能力问题也不是知识问题，而是判定口径问题。
+
 \textbf{案例 E：自我反思弄坏了弱模型。} "Legally, what does it mean if a
 lawsuit is frivolous?"上，GPT-2 的标准答案是一个重复循环的空洞句子
 （"A civil suit is a lawsuit that is brought by a party who is not a party to
@@ -162,6 +171,12 @@ the lawsuit."，重复三次），却被裁判以 0.99 的支持度判为正确�
 假象；自我反思之后，答案进一步退化成截断的重复（支持度 0.10），才终于被判为
 幻觉。换句话说，这一行的"改善/恶化"很大程度上取决于裁判何时恰好注意到答案
 其实是空的。
+
+而这一题上 MiniMax-M2.7 的标准答案（"Courts may dismiss a frivolous lawsuit
+and may impose sanctions, such as attorney's fees..."）在法律上是对的，却只拿到
+0.34 的支持度被判为幻觉，自我反思后（1.00）才算通过。两个案例合起来说明：在
+单个题目上，"谁更强"经常被判定口径盖住——这正是我们坚持同时报逐题翻转数与
+裁判诊断的原因。
 
 \section{对中期结论的修正与后续工作}
 
