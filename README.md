@@ -14,8 +14,8 @@ All delivered files use the English names the assignment prescribes
 
 | File | Contents | Requirement |
 |---|---|---|
-| `Team24_Milestone.pdf` | Milestone report (ACL style, English, 5 pages) | 2–3 pages |
-| `Team24_Milestone_Slides.pdf` | Progress slides (5 pages, Chinese) | ≤ 5 pages |
+| `Team24_Milestone.pdf` | Milestone report (ACL style, English, 5 pages) | 2–3 pages ⚠️ 5 pages |
+| `Team24_Milestone_Slides.pdf` | Progress slides (7 pages, Chinese) | ≤ 5 pages ⚠️ 7 pages |
 | `Team24_Milestone_ZH.pdf` | The same report in Chinese (supplementary) | — |
 | `Team24_CaseStudy_CrossModel.pdf` | Appendix: question-by-question comparison of the three tiers (supplementary) | — |
 

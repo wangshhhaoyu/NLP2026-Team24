@@ -48,7 +48,7 @@ python scripts/export_pptx_pdf.py
 REPORT="Team24_Milestone.pdf"          # milestone report (English, ACL style)
 REPORT_ZH="Team24_Milestone_ZH.pdf"    # the same report in Chinese
 CASESTUDY="Team24_CaseStudy_CrossModel.pdf"  # cross-model case study appendix
-SLIDES="Team24_Milestone_Slides.pdf"   # progress slides (5 pages, Chinese)
+SLIDES="Team24_Milestone_Slides.pdf"   # progress slides (7 pages, Chinese)
 SLIDES_PPTX="Team24_Milestone_Slides.pptx"
 
 # Copy helper: a PDF that is open in a viewer cannot be overwritten on
