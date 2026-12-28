@@ -9,20 +9,23 @@ LLM-generated text, and under which conditions do they fail?
 **Status.** Phase 2 (Midterm Milestone) — see [`midterm/`](midterm/) for the
 deliverables:
 
-The deliverable PDFs are published under Chinese names; the two names the
-assignment prescribes (`Team24_Milestone.pdf`, `Team24_Milestone_Slides.pdf`)
-are kept as copies in the submission folder.
+The deliverable PDFs are published under Chinese names; the name the
+assignment prescribes (`Team24_Milestone.pdf`) is kept as a copy in the
+submission folder.
 
 | File (Chinese name) | Contents | Requirement |
 |---|---|---|
 | `Team24_中期报告.pdf` | Milestone report (ACL style, English) | 2–3 pages |
-| `Team24_中期幻灯片.pdf` | Progress slides (Beamer) | ≤ 5 pages |
 | `Team24_中期报告_中文版.pdf` | The same report in Chinese (extra copy) | — |
 | `Team24_跨模型案例分析.pdf` | Appendix: question-by-question comparison of the three tiers (extra copy) | — |
 
-Submission folder: `midterm/NLP2026_Team24_Research/` — the two prescribed
-English names at the top level, the Chinese-named copies beside them, and the
+Submission folder: `midterm/NLP2026_Team24_Research/` — the prescribed
+English name at the top level, the Chinese-named copy beside it, and the
 supplementary material under `Additional/`.
+
+The milestone is presented as a report plus an oral introduction; the
+speaking script for the presentation is in
+[`docs/中期口头汇报讲稿.md`](docs/中期口头汇报讲稿.md).
 
 **Headline preliminary results.** Under the same standard prompt the
 hallucination rate falls monotonically along the model ladder — 75.0 %
@@ -61,9 +64,9 @@ scripts/
                         three tiers (failure patterns, model characteristics,
                         strategy fix/break counts) -> results/tables/case_study.tex
   make_report_assets.py  aggregates raw results -> results/tables, results/figures
-  build_pdfs.sh          builds the LaTeX report and slides -> midterm/
+  build_pdfs.sh          builds the LaTeX report -> midterm/
 report/    LaTeX source of the milestone report (ACL style) + Chinese version
-slides/    LaTeX source of the progress slides (Beamer)
+docs/      the oral-presentation script for the milestone
 results/   raw JSON results, CSV tables, publication figures
 acl/       ACL official style files (acl.sty, acl_natbib.bst)
 ```
@@ -117,7 +120,7 @@ python scripts/rescore.py
 # 2. Aggregate into tables + figures
 python scripts/make_report_assets.py
 
-# 3. Build the milestone report and slides
+# 3. Build the milestone report (and its appendix)
 bash scripts/build_pdfs.sh
 ```
 
