@@ -169,8 +169,6 @@ def slide_title(prs):
     add_text(s, 0.95, 2.55, 11.70, 0.30,
              "Evaluating the Effectiveness of Self-Correction Prompting Strategies "
              "in Mitigating LLM Hallucinations", size=14, color=MUTED)
-    hline(s, 0.95, 3.15, 3.10, ACCENT2)
-
     add_bullets(s, 0.95, 3.60, 7.10, 2.37, [
         ("研究问题：思维链 / 自我反思 / 自洽性这三种常被推荐的“防幻觉”提示法，"
          "到底有多可靠？能不能既检测又缓解幻觉？会在什么情况下会失效？", "plain"),
@@ -181,11 +179,10 @@ def slide_title(prs):
     ], size=15, space_after=10, line=1.25)
 
     panel(s, 8.50, 3.55, 4.20, 2.40)
-    add_text(s, 8.78, 3.75, 3.70, 2.00, [
+    add_text(s, 8.78, 3.75, 3.70, 1.25, [
         ("Team 24", {"size": 24, "bold": True, "color": ACCENT}),
         ("王邵与（2311018）", {"size": 16}),
-        ("指导教师：课程教师组", {"size": 13, "color": MUTED}),
-        ("2026 年 12 月 \u00b7 中期里程碑", {"size": 13, "color": MUTED}),
+        ("2026 年 12 月 \u00b7 中期汇报", {"size": 13, "color": MUTED}),
     ], size=16, space_after=8)
 
     notes(s, "【开场 0:00-0:50】各位老师、同学好，我是 Team 24 的王邵与，"
@@ -262,7 +259,7 @@ def slide_related(prs):
     ], size=17, space_after=10, line=1.25)
 
     add_text(s, M, 4.79, CW, 0.28,
-             "三条可证伪的假设（看结果之前就声明，按事先固定的数字判定）",
+             "三条可证伪的假设",
              size=16, bold=True, color=ACCENT)
     cards = [
         (M, "H1 能力交互",
@@ -312,7 +309,7 @@ def slide_method1(prs):
         ("这两条协议会给出相反的结论，这是我们最重要的发现之一。", "plain"),
     ], size=16.5, space_after=10, line=1.25)
 
-    add_text(s, M, 4.97, CW, 0.28, "两个会被追问的设计选择", size=16,
+    add_text(s, M, 4.97, CW, 0.28, "设计选择", size=16,
              bold=True, color=ACCENT)
     boxes = [
         (M, "为什么用 TruthfulQA？",
@@ -376,11 +373,10 @@ def slide_method2(prs):
     ], size=14, space_after=8, line=1.25)
 
     panel(s, M, 5.85, CW, 0.94)
-    add_text(s, M + 0.25, 6.00, CW - 0.50, 0.64, [
-        ("一句话：", {"size": 14, "bold": True, "color": ACCENT}),
-        ("框架只改变一个变量——提示；模型规模、题集、裁判都固定，"
-         "这样策略之间的差异才能归因到提示本身。", {"size": 14}),
-    ], size=14, space_after=6, line=1.25)
+    add_text(s, M + 0.25, 6.00, CW - 0.50, 0.64,
+             "框架只改变一个变量——提示；模型规模、题集、裁判都固定，"
+             "这样策略之间的差异才能归因到提示本身。",
+             size=14, line=1.25)
 
     notes(s, "【评测框架 5:20-6:10】四种策略共用同一主干、同一套提示模板，差异只来自提示本身。"
              "三档模型是 GPT-2 124M、Qwen2-1.5B、MiniMax-M2.7（API），让模型强弱成为可测变量。"
@@ -472,7 +468,7 @@ def slide_close(prs):
     ], size=13, space_after=8, line=1.25)
 
     panel(s, M, 4.81, 5.85, 1.60)
-    add_text(s, M + 0.25, 4.97, 5.35, 0.28, "收尾：三句话", size=15, bold=True,
+    add_text(s, M + 0.25, 4.97, 5.35, 0.28, "现有结论", size=15, bold=True,
              color=ACCENT)
     add_bullets(s, M + 0.25, 5.33, 5.35, 1.00, [
         ("能力比提示更能决定幻觉率——“提示策略有效”必须绑定模型规模。（H1）", "plain"),
@@ -495,7 +491,7 @@ def slide_close(prs):
     return s
 
 
-def build() -> pathlib.Path:
+def build(out: pathlib.Path | None = None) -> pathlib.Path:
     SLIDES.mkdir(exist_ok=True)
     prs = Presentation()
     prs.slide_width = Inches(SLIDE_W)
@@ -507,11 +503,18 @@ def build() -> pathlib.Path:
     slide_method2(prs)
     slide_results(prs)
     slide_close(prs)
-    out = SLIDES / "Team24_Milestone_Slides.pptx"
+    out = pathlib.Path(out) if out else SLIDES / "Team24_Milestone_Slides.pptx"
+    out.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(out))
     print("wrote", out, f"({len(prs.slides._sldIdLst)} slides)")
     return out
 
 
 if __name__ == "__main__":
-    build()
+    import argparse
+
+    ap = argparse.ArgumentParser(description="build the Chinese progress deck")
+    ap.add_argument("--out", type=pathlib.Path, default=None,
+                    help="output .pptx path (default: slides/Team24_Milestone_Slides.pptx)")
+    args = ap.parse_args()
+    build(args.out)

@@ -19,8 +19,8 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PPTX = ROOT / "slides" / "Team24_Milestone_Slides.pptx"
-PDF = ROOT / "slides" / "Team24_Milestone_Slides.pdf"
+DEFAULT_PPTX = ROOT / "slides" / "Team24_Milestone_Slides.pptx"
+DEFAULT_PDF = ROOT / "slides" / "Team24_Milestone_Slides.pdf"
 
 VBS = """Option Explicit
 Dim pptApp, pres, base
@@ -35,8 +35,15 @@ WScript.Echo "exported"
 
 
 def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="export the deck to PDF via PowerPoint")
+    ap.add_argument("--src", type=pathlib.Path, default=DEFAULT_PPTX)
+    ap.add_argument("--out", type=pathlib.Path, default=DEFAULT_PDF)
+    args = ap.parse_args()
+    PPTX, PDF = args.src, args.out
     if not PPTX.exists():
-        print("!! slides/Team24_Milestone_Slides.pptx is missing -- run make_slides.py first")
+        print(f"!! {PPTX} is missing -- run make_slides.py first")
         return 1
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="team24_slides_"))
     try:
