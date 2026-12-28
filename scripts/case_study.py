@@ -269,6 +269,13 @@ def select_cases(data: dict, st: dict) -> list[dict]:
 LABELS = {
     "en": {
         "case_head": ("Question / case", "Answers of the three tiers"),
+        "case_caption_cont": "Cross-model comparison of five representative "
+                              "questions (continued).",
+        "case_caption": "Cross-model comparison of five representative "
+                        "questions (answers under the standard prompt; every "
+                        "case is followed by a matrix of judge outcomes under "
+                        "the four strategies; cases D and E additionally list "
+                        "the model's answer after self-reflection).",
         "pattern_head": "Pattern",
         "pattern_close": "",
         "pattern_count": "Questions",
@@ -304,6 +311,10 @@ LABELS = {
     },
     "zh": {
         "case_head": ("问题 / 案例", "三个档位的回答"),
+        "case_caption_cont": "五道代表性题目的跨模型对照（续）。",
+        "case_caption": "五道代表性题目的跨模型对照（标准提示下的输出；每案附四种"
+                        "策略下的裁判结果矩阵；案例 D、E 另列出该模型在自我反思"
+                        "之后的回答）。",
         "pattern_head": "幻觉模式",
         "pattern_close": "",
         "pattern_count": "题数",
@@ -356,29 +367,33 @@ def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") 
     models = st["models"]
     lab = LABELS[lang]
     suffix = "" if lang == "en" else "_zh"
-    lines = [
-        r"\begin{tabular}{p{0.30\columnwidth}p{0.60\columnwidth}}",
+    head = [
         r"\toprule",
         r"\textbf{" + lab["case_head"][0] + r"} & \textbf{" + lab["case_head"][1] + r"} \\",
         r"\midrule",
+        r"\multicolumn{2}{l}{\emph{" + lab["matrix_legend"] + r"}} \\",
+        r"\midrule",
     ]
-    lines.append(r"\multicolumn{2}{l}{\emph{" + lab["matrix_legend"] + r"}} \\")
-    lines.append(r"\midrule")
-    for case in cases:
+    # The table is longer than one page.  Longtable cannot be told where to
+    # break, so the cases are split into two tables that each start on their
+    # own page: that way no case is ever cut in half and no case title is
+    # left alone at the foot of a page.
+    def case_rows(case) -> list[str]:
+        rows: list[str] = []
         q = case["question"]
         title = case["title"] if lang == "en" else CASE_ZH.get(case["id"], (case["title"], ""))[0]
-        lines.append(r"\multicolumn{2}{l}{\emph{" + _esc(title) + r"}} \\")
-        lines.append(r"\addlinespace[2pt]")
-        lines.append(_esc(q) + r" & \\")
+        rows.append(r"\multicolumn{2}{l}{\emph{" + _esc(title) + r"}} \\")
+        rows.append(r"\addlinespace[2pt]")
+        rows.append(_esc(q) + r" & \\")
         for m in models:
             it = data[m]["standard"][q]
             mark = r"\textcolor{red}{$\times$}" if it["hallucination"] else r"\textcolor{green}{$\checkmark$}"
             sup = f"{it['support']:.2f}"
-            lines.append(
+            rows.append(
                 r" & \textbf{" + _esc(MODEL_LABEL[m]) + r"} " + mark
                 + r" (sup.\ " + sup + r"): " + _clean(it["answer"], 105) + r" \\"
             )
-        lines.append(r"\addlinespace[2pt]")
+        rows.append(r"\addlinespace[2pt]")
         # one line per strategy: how each tier is judged on this question
         cells = []
         for strat in ("standard", "cot", "self_reflection", "self_consistency"):
@@ -390,11 +405,11 @@ def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") 
                                    else r"$\checkmark$"))
             cells.append(_esc(lab["strategy_short"][strat]) + " "
                           + "/".join(marks))
-        lines.append(
+        rows.append(
             r" & \emph{" + lab["matrix_head"] + r" " + r" \;|\; ".join(cells)
             + r"} \\"
         )
-        lines.append(r"\addlinespace[1pt]")
+        rows.append(r"\addlinespace[2pt]")
         # the cases that are about a strategy effect also show the answer the
         # strategy produced -- otherwise the standard-prompt column alone
         # looks like the model got the question wrong.
@@ -406,13 +421,35 @@ def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") 
                     else r"\textcolor{green}{$\checkmark$}")
             sup = f"{it['support']:.2f}"
             sname = lab["strategy"].get(strat, strat)
-            lines.append(
-                r" & \textbf{" + _esc(MODEL_LABEL[m]) + r"} \emph{("
-                + _esc(sname) + r")} " + mark
+            if lang == "zh":
+                sname = "\uff08" + sname + "\uff09"
+            else:
+                sname = "(" + sname + ")"
+            rows.append(
+                r" & \textbf{" + _esc(MODEL_LABEL[m]) + r"} \emph{"
+                + _esc(sname) + r"} " + mark
                 + r" (sup.\ " + sup + r"): " + _clean(it["answer"], 105) + r" \\"
             )
-            lines.append(r"\addlinespace[2pt]")
-    lines += [r"\bottomrule", r"\end{tabular}"]
+            rows.append(r"\addlinespace[2pt]")
+        return rows
+
+    groups = [cases[:2], cases[2:]] if len(cases) > 2 else [cases]
+    lines: list[str] = []
+    for gi, group in enumerate(groups):
+        if gi:
+            lines.append(r"\newpage")
+        lines.append(r"\begin{longtable}{p{0.26\columnwidth}p{0.68\columnwidth}}")
+        if gi == 0:
+            lines.append(r"\caption{" + lab["case_caption"] + r"}\label{tab:cases}\\")
+        else:
+            lines.append(r"\caption*{" + lab["case_caption_cont"] + r"}\\")
+        lines += head
+        lines.append(r"\endfirsthead")
+        lines += head
+        lines.append(r"\endhead")
+        for case in group:
+            lines += case_rows(case)
+        lines += [r"\bottomrule", r"\end{longtable}"]
     (TABLES / f"case_study{suffix}.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     print("wrote", TABLES / f"case_study{suffix}.tex", f"({len(cases)} cases)")
 
