@@ -37,17 +37,11 @@ slides/*.bbl
 report/acl_natbib.bst
 slides/acl_natbib.bst
 
-# Chinese-titled deliverable copies: kept on disk for submission, but the
-# repository keeps only the English names the assignment prescribes.
-midterm/*_中期报告.pdf
-midterm/*_中期幻灯片.pdf
-midterm/*_中期报告_中文版.pdf
-midterm/*_跨模型案例分析.pdf
-midterm/NLP2026_Team24_Research/*_中期报告.pdf
-midterm/NLP2026_Team24_Research/*_中期幻灯片.pdf
-midterm/NLP2026_Team24_Research/Midterm/*_中期报告.pdf
-midterm/NLP2026_Team24_Research/Midterm/*_中期幻灯片.pdf
-midterm/NLP2026_Team24_Research/Additional/*.pdf
+# build artefacts of the slide deck (the delivery copies are tracked)
+slides/*.pptx
+# working copies of the deliverables; the tracked ones live in the submission
+# folder midterm/NLP2026_Team24_Research/
+midterm/*.pdf
 # staged copies produced when a deliverable PDF is open in a viewer
 midterm/*.new.pdf
 midterm/NLP2026_Team24_Research/*.new.pdf
