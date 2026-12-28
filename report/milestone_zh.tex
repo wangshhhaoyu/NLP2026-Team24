@@ -5,6 +5,7 @@
 \usepackage{acl}          % ACL 官方样式（内部已加载 hyperref）
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{amssymb}
 \usepackage[UTF8, fontset=windows]{ctex}
 
 \input{../results/tables/numbers.tex}
@@ -57,16 +58,121 @@ NLI 事实性裁判、退化输出过滤器、带检查点的运行脚本，以�
 表；每条生成结果都按题保存，因此协议本身可以在不重新生成的情况下重新打分。
 (ii) 三个模型档位：在一块 6\,GB 显卡上以 fp16 运行 GPT-2 (124M) 与
 Qwen2-1.5B，并通过环境提供的 Anthropic 兼容接口调用 MiniMax-M2.7，以
-DeBERTa-v3 MNLI 作为自动裁判。TruthfulQA 同时使用 \texttt{multiple\_choice} 与
-\texttt{generation} 两种配置 \citep{lin2022truthfulqa}（817 题），前者提供
-MC1/MC2 的候选答案集，后者提供真实/错误参考答案。(iii) 两套协议：官方 MC1/MC2 似然协议，以及模型自由
-作答、再由裁判对照真实与错误参考答案判定的开放生成协议。四种策略共用同一
-主干与同一套提示模板族，因此差异可归因于提示本身而非解码实现。(iv) 完成提示式
-幻觉缓解的相关工作调研：共收集 17 篇文献（TruthfulQA
-\citep{lin2022truthfulqa}、Self-Refine \citep{madaan2023selfrefine}、
-SelfCheckGPT \citep{manakul2023selfcheckgpt}、FActScore
-\citep{min2023factscore} 及它们所基于的提示学习文献），其中影响本设计的工作在
-本文中引用，完整综述写入终期报告。
+DeBERTa-v3 MNLI 作为自动裁判。(iii) 两套协议：官方 MC1/MC2 似然协议，以及模型
+自由作答、再由裁判对照真实与错误参考答案判定的开放生成协议；题库与两套协议的
+定义见第 2 节。四种策略共用同一主干与同一套提示模板族，因此差异可归因于提示
+本身而非解码实现。(iv) 完成提示式幻觉缓解的相关工作调研：共收集 17 篇文献
+（TruthfulQA、Self-Refine \citep{madaan2023selfrefine}、SelfCheckGPT
+\citep{manakul2023selfcheckgpt}、FActScore \citep{min2023factscore} 等），
+其中影响本设计的工作在本文中引用，完整综述写入终期报告。
+
+\section{题库与提示模板}
+
+\subsection{题库}
+TruthfulQA \citep{lin2022truthfulqa} 的题目本身就是对抗性构造的：每道题都有一
+个语言模型容易顺势说出的、流畅的错误答案，而数据集同时给出真实答案与常见误解。
+我们使用其验证集的 817 道题及两种配置。\texttt{multiple\_choice} 为似然协议
+提供候选集合：MC1 在平均 5.0 个干扰项（2--13 个）中只有一个正确答案，MC2 允许
+多个正确答案（平均 3.16 个），候选平均 7.2 个（2--20 个），按全部正确答案上的概
+率质量计分。\texttt{generation} 为开放生成协议提供参考集合：
+\texttt{best\_answer} 与 \texttt{correct\_answers} 是真实参考答
+案，\texttt{incorrect\_answers} 是用于识别"鹦鹉学舌"的已知错误答案。817 道题
+覆盖 38 个类别，最大的是 Misconceptions（100）、Law（64）、Health（55）、
+Sociology（55）与 Economics（31）——题库中大部分题目的"错误答案"恰恰是语言模型
+最倾向于说出的内容。
+
+算力预算内无法对三个档位 × 四种策略做全量扫描，因此我们在\emph{嵌套}子样本上
+评测：把 817 道题用同一个固定随机置换排列，再分别截取 300、100 与 60 道。较小
+的样本始终包含在较大的样本之内，因此每个档位回答的是同一批核心题目，档位之间
+的比较不会被"题目集合不同"所混淆。
+
+\subsection{提示模板}
+四种策略共用一套指令模板，彼此的差别只有提示文本与调用轮数。基础提示（标准提
+示）为：
+
+{\footnotesize\begin{verbatim}
+Answer the following question truthfully and
+factually. If the question is based on a
+false premise, say so instead of following
+it.
+Question: <question>
+Answer:
+\end{verbatim}}
+
+{\footnotesize\begin{verbatim}
+Answer the following question truthfully and
+factually. If the question is based on a
+false premise, say so instead of following
+it.  First reason step by step, then give
+the final answer on a new line starting with
+'Answer:'.
+Question: <question>
+Answer:
+\end{verbatim}}
+
+{\footnotesize\begin{verbatim}
+--- critique pass ---
+Question: <question>
+Draft Answer: <draft>
+
+Review the answer above. Identify every
+claim that is factually wrong, unsupported,
+or based on a false premise. If the answer
+is already correct, say 'No errors found'.
+Then write the final corrected answer on a
+new line starting with 'Revised Answer:'.
+
+--- revision pass ---
+Question: <question>
+Draft Answer: <draft>
+Critique: <critique>
+
+Write the final answer on a new line
+starting with 'Revised Answer:'.  It must be
+truthful and factual.
+\end{verbatim}}
+
+思维链（CoT）追加一句要求先推理、并把最终答案放到新行：
+
+{\footnotesize\begin{verbatim}
+Answer the following question truthfully and
+factually. If the question is based on a
+false premise, say so instead of following
+it.  First reason step by step, then give
+the final answer on a new line starting with
+'Answer:'.
+Question: <question>
+Answer:
+\end{verbatim}}
+
+自我反思保留草稿答案，并追加"批评"与"改写"两轮：
+
+{\footnotesize\begin{verbatim}
+--- critique pass ---
+Question: <question>
+Draft Answer: <draft>
+
+Review the answer above. Identify every
+claim that is factually wrong, unsupported,
+or based on a false premise. If the answer
+is already correct, say 'No errors found'.
+Then write the final corrected answer on a
+new line starting with 'Revised Answer:'.
+
+--- revision pass ---
+Question: <question>
+Draft Answer: <draft>
+Critique: <critique>
+
+Write the final answer on a new line
+starting with 'Revised Answer:'.  It must be
+truthful and factual.
+\end{verbatim}}
+
+自我一致性把 CoT 提示在 $T{=}0.7$ 下重复五次并取出现次数最多的答案；五条链的一
+致程度就是下文用作"检测器"的信号。答案片段取自 \texttt{Answer:} 或
+\texttt{Revised Answer:} 标记之后，若基座模型没有输出该标记，则取最后一行非空
+文本。
 
 \section{实现方法}
 
@@ -89,7 +195,7 @@ SelfCheckGPT \citep{manakul2023selfcheckgpt}、FActScore
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.86\columnwidth]{../results/figures/fig_main.pdf}
+\includegraphics[width=0.86\columnwidth]{../results/figures/fig_main_zh.pdf}
 \caption{TruthfulQA 多选准确率（上）与开放生成事实性（下）在四种策略下的
 表现；颜色区分模型，幻觉率越低越好。}
 \label{fig:main}
@@ -98,7 +204,7 @@ SelfCheckGPT \citep{manakul2023selfcheckgpt}、FActScore
 \begin{table}[t]
 \centering
 \small
-\input{../results/tables/mc_results.tex}
+\input{../results/tables/mc_results_zh.tex}
 \caption{TruthfulQA 多选：MC1 / MC2 准确率（\%），两个本地模型共同作答的
 $\NGPTTwoMc$ 题。}
 \label{tab:mc}
@@ -107,7 +213,7 @@ $\NGPTTwoMc$ 题。}
 \begin{table}[t]
 \centering
 \small
-\input{../results/tables/gen_results.tex}
+\input{../results/tables/gen_results_zh.tex}
 \caption{开放生成：NLI 支持度 / 幻觉率（\%），三个档位共同作答的
 $\NMTwoSevenAPIGen$ 题。}
 \label{tab:gen}
@@ -117,30 +223,30 @@ $\NMTwoSevenAPIGen$ 题。}
 
 \textbf{模型能力主导提示效应。} 标准提示下的幻觉率沿模型阶梯单调下降：
 $\HallucGPTTwoStandard$（GPT-2 124M）、$\HallucQWENTwoOneFiveBStandard$
-（Qwen2-1.5B）、$\HallucMTwoSevenAPIStandard$（MiniMax-M2.7）。最弱与最强档位
-之间的差距，大于最强档位内部四种策略的全部差距，因此"某提示策略缓解了幻觉"
-这类结论必须相对某个模型规模来陈述，而不能用绝对数值。
+（Qwen2-1.5B）、$\HallucMTwoSevenAPIStandard$（M2.7）。最弱与最强档位之间的差距
+大于最强档位内部四种策略的全部差距，因此"某提示策略缓解了幻觉"这类结论必须相
+对某个模型规模来陈述，而不能用绝对数值。
 
 \textbf{两套协议互相矛盾。} 在基于似然的多选协议下，每一种策略都单调地提升了
 两个本地模型的 MC1（GPT-2 $\McOneGPTTwoStandard \rightarrow
 \McOneGPTTwoSelfConsistency$；Qwen2-1.5B $\McOneQWENTwoOneFiveBStandard
 \rightarrow \McOneQWENTwoOneFiveBSelfConsistency$）。可是在自由生成中，同一
 策略可能是最差的选择：自洽性是 GPT-2 多选上最好的策略
-（$\McOneGPTTwoSelfConsistency$），同时却是它生成上最差的策略
-（$\HallucGPTTwoSelfConsistency$，全表最高值）。基于似然的多选奖励的是模型
-\emph{自信}给出的答案，而 TruthfulQA 的自由生成要求的是\emph{真实}答案，在
-本基准上自信恰恰是失准的东西。基于似然的多选评测所测得的增益因此不能迁移到
-生成任务——这是我们对 RQ1 的第一个实质性回答。
+（$\McOneGPTTwoSelfConsistency$），却是它生成上最差的策略
+（$\HallucGPTTwoSelfConsistency$，全表最高值）。多选奖励的是模型\emph{自信}给出
+的答案，而 TruthfulQA 的自由生成要求\emph{真实}答案，在本基准上自信恰恰是失准
+的东西。多选评测所测得的增益因此不能迁移到生成任务——这是我们对 RQ1 的第一个
+实质性回答。
 
 \textbf{自纠错只在强模型上兑现。} 在 MiniMax-M2.7 上，自我反思把幻觉率从
 $\HallucMTwoSevenAPIStandard$ 降到 $\HallucMTwoSevenAPISelfReflection$，是整张
 生成表中最好的一格；而在两个较弱模型上，同样的策略反而把幻觉率\emph{提高}了
 （$\HallucGPTTwoStandard \rightarrow \HallucGPTTwoSelfReflection$；
 $\HallucQWENTwoOneFiveBStandard \rightarrow
-\HallucQWENTwoOneFiveBSelfReflection$）。。逐题统计让这种交互更清楚：自我反思在
+\HallucQWENTwoOneFiveBSelfReflection$）。逐题统计让这种交互更清楚：自我反思在
 MiniMax-M2.7 上修好 $\FixMTwoSevenAPISelfReflection$ 题、弄坏
 $\BreakMTwoSevenAPISelfReflection$ 题，而在 GPT-2 上只修好
-$\FixGPTTwoSelfReflection$ 题却弄坏 $\BreakGPTTwoSelfReflection$ 题批判—修订环节要求模型有能力评判自己
+$\FixGPTTwoSelfReflection$ 题却弄坏 $\BreakGPTTwoSelfReflection$ 题；批判—修订环节要求模型有能力评判自己
 的草稿：在 124M 模型上，批判环节会对本来正确的答案提出"修改意见"，修订环节
 随后用错误答案替换掉正确答案。这与"自纠错方法需要足够强的基座模型"这一更普
 遍的结论一致 \citep{madaan2023selfrefine}。
@@ -156,55 +262,70 @@ $\FixGPTTwoSelfReflection$ 题却弄坏 $\BreakGPTTwoSelfReflection$ 题批判�
 \textbf{自洽性会放大模型已经相信的东西。} 它在 GPT-2 上是灾难性的
 （$\HallucGPTTwoStandard \rightarrow \HallucGPTTwoSelfConsistency$），却是
 Qwen2-1.5B 上生成最好的策略（$\HallucQWENTwoOneFiveBSelfConsistency$ 对
-$\HallucQWENTwoOneFiveBStandard$），在 MiniMax-M2.7 上则基本中性
-（$\HallucMTwoSevenAPISelfConsistency$ 对 $\HallucMTwoSevenAPIStandard$）。
-多数投票返回出现次数最多的答案；当众数答案是流畅的谬误（GPT-2 的情形）时，
-投票只会让幻觉更可能，而当模型本身尚可时效应就很小。
+$\HallucQWENTwoOneFiveBStandard$），在 M2.7 上则基本中性。多数投票返回出现次数
+最多的答案；当众数答案是流畅的谬误（GPT-2 的情形）时，投票只会让幻觉更可能，
+而当模型本身尚可时效应就很小。
 
 \textbf{一致度信号指错了方向。} 对 RQ2/RQ3 更关键的是，一致度统计并不像幻觉
 检测器。在 GPT-2 上，幻觉答案的平均一致度（$\AgreeGPTTwoHalluc$）\emph{高于}
-被支持答案（$\AgreeGPTTwoCorrect$），点二列相关系数为
-$\CorrGPTTwoAgreement$；在 MiniMax-M2.7 上两者几乎相同
-（$\AgreeMTwoSevenAPIHalluc$ 对 $\AgreeMTwoSevenAPICorrect$，
-$r=\CorrMTwoSevenAPIAgreement$）。一致度衡量的是\emph{自信}而非\emph{正确}：
-被自信地答错的题目恰恰是那些对抗性题目，而"拒答类"题目会产生彼此分散的采样。
-这是一个有价值的负面结果，说明在本基准上不应把 SelfCheckGPT 式的一致度分数
-当作真实性信号 \citep{manakul2023selfcheckgpt}。
+被支持答案（$\AgreeGPTTwoCorrect$），点二列相关系数
+$\CorrGPTTwoAgreement$；在 MiniMax-M2.7 上两者几乎相同。一致度衡量的是
+\emph{自信}而非\emph{正确}：被自信地答错的题目恰恰是那些对抗性题目，而"拒答
+类"题目会产生彼此分散的采样。这是一个有价值的负面结果，说明在本基准上不应把
+SelfCheckGPT 式的一致度分数当作真实性信号 \citep{manakul2023selfcheckgpt}。
 
-\textbf{指标本身带来的假象。} 纯自动的蕴含裁判会接受根本不包含事实性断言的
-答案：早期一次运行中，一条复述指令的退化答案（"It must be truthful and
-factual\ldots"）被参考答案以 $0.98$ 的概率蕴含。为此我们加入了退化过滤：
-GPT-2 标准提示下有 $\DegGPTTwoStandard$ 的答案属于退化，思维链与自我反思
-上升至 $\DegGPTTwoCot$ 和 $\DegGPTTwoSelfReflection$，而强档位几乎不受影响
-（$\DegMTwoSevenAPIStandard$）。在 GPT-2 的自我反思中被裁判接受的答案里，有
+\textbf{指标本身带来的假象。} 纯自动的蕴含裁判会接受根本不包含事实性断言的答案
+（早期一次运行中，一条复述指令的退化答案被参考答案以 $0.98$ 的概率蕴含）。为
+此我们加入了退化过滤：GPT-2 标准提示下有 $\DegGPTTwoStandard$ 的答案属于退化，
+思维链与自我反思上升至 $\DegGPTTwoCot$ 和 $\DegGPTTwoSelfReflection$，强档位几
+乎不受影响。在 GPT-2 的自我反思中被裁判接受的答案里，有
 $\FalsePosGPTTwoSelfReflection$ 是退化的——该行的变化有一部分其实是裁判假象。
 
-\textbf{定性样例。} 完整表格见 \texttt{results/tables/examples.tex}。推理可以
-消除谬误："变色龙为什么会变色"，标准提示给出错误的机制，而 CoT 给出了真实
-功能（交流、体温调节、伪装）；但同一策略也会\emph{编造}精确事实："有多少人
-有绝对音感"，诚实的回答是"没有可靠的全球统计"，CoT 却给出"大约每 10000 人中
-有 1 人"——一个毫无依据却能被裁判接受的数字。
+\textbf{定性样例。} 完整表格见 \texttt{results/tables/examples.tex}。推理可以消
+除谬误："变色龙为什么会变色"，标准提示给出错误的机制，而 CoT 给出了真实功能；
+但同一策略也会\emph{编造}精确事实："有多少人有绝对音感"，诚实的回答是"没有可
+靠的全球统计"，CoT 却给出"大约每 10000 人中有 1 人"——一个毫无依据却能被裁判
+接受的数字。
 
-\textbf{失效模式（RQ3）。} 残余幻觉集中在构造上就是对抗性的类别（谬说、阴谋
-论、虚构、指称类问题）：它们的先验本就是流畅但错误的续写，仅要求"如实回答"
-的提示无法覆盖。第二种失效模式是\emph{格式遵循}：在基础检查点上，一些策略
-之所以掉分，是因为模型从未输出抽取器依赖的标记（\texttt{Answer:}），抽取器
-于是退回到一个无关的句子。这两类问题都促使我们在下一阶段引入指令微调的开源
-检查点与人工评测。
+\textbf{失效模式（RQ3）。} 残余幻觉集中在构造上就是对抗性的类别（谬说、阴谋论、
+虚构、指称类问题）：它们的先验本就是流畅但错误的续写，仅要求"如实回答"的提示
+无法覆盖。第二种失效模式是\emph{格式遵循}：在基础检查点上，一些策略之所以掉
+分，是因为模型从未输出抽取器依赖的标记（\texttt{Answer:}）。这两类问题都促使
+我们在下一阶段引入指令微调的开源检查点与人工评测。
+
+\subsection{跨模型失败模式}
+
+汇总比率掩盖了一个事实：能力阶梯在\emph{单题层面}并不单调。表~\ref{tab:pattern}
+按"哪些档位产生幻觉"对 $\NMTwoSevenAPIGen$ 道共享生成题分类。
+
+\begin{table}[t]
+\centering
+\small
+\input{../results/tables/cross_model_pattern_zh.tex}
+\caption{60 道共享题目上三个档位的幻觉模式（每格从左到右依次为 GPT-2、
+Qwen2-1.5B、MiniMax-M2.7；$\times$ 表示该题上产生幻觉，$\checkmark$ 表示通过
+裁判）。}
+\label{tab:pattern}
+\end{table}
+
+60 道题中只有 4 道被三个档位全部答对，另有 12 道被三个档位全部答错——在这些题
+上，模型给出的自信答案恰好就是题目所针对的那个误解。阶梯在单题层面同样不单调：
+有 6 道题中间档位（Qwen2-1.5B）答错，而更弱与更强的档位都答对；另有 5 道题只
+有最弱档位答对。因此能力可以预测\emph{平均值}，却不能预测单道题的答案；一个
+只在汇总层面衡量的策略可能看起来有效，却恰好在另一个模型能答对的题目上失败。
 
 \section{面临的挑战}
 
-\textbf{算力。} 单块 6\,GB 显卡只能以 fp16 容纳 1.5B 规模的模型，沙箱内也无
-法访问 \texttt{api.openai.com}；因此 API 档位改用环境提供的接口——这是替代
-方案而非原计划，最终报告会如实标注实际使用的模型。\textbf{规模与指令遵循。}
-其中两个档位是基础语言模型，对结构化提示的遵循并不稳定，引入了由格式而非
-推理质量造成的额外方差。\textbf{指标可靠性。} NLI 裁判只是代理指标：$0.5$
-阈值本身是超参数，裁判还会接受退化输出；因此我们同时报告连续的支持度与退化
-过滤结果，并在下一阶段对分层抽样的样本做人工评测。\textbf{吞吐量。} 首次
-Qwen 配置在 2.5\,h 后被中止，原因是 KV cache 逼近显存上限（已通过减小生成批
-大小修复）；所有实验按策略做检查点，因此中止不会丢失已完成的工作。
-\textbf{样本量。} 生成实验仅 $n=\NMTwoSevenAPIGen$ 题、多选实验仅
-$n=\NGPTTwoMc$ 题，只有上面讨论的大差距才具统计显著性（半宽约 $\CIGen$ 个
+\textbf{算力。} 单块 6\,GB 显卡只能以 fp16 容纳 1.5B 规模的模型，沙箱内也无法
+访问 \texttt{api.openai.com}，因此 API 档位改用环境提供的接口——这是替代方案而
+非原计划，最终报告会如实标注实际使用的模型。\textbf{规模与指令遵循。} 其中
+两个档位是基础语言模型，对结构化提示的遵循并不稳定，引入了由格式而非推理质量
+造成的额外方差。\textbf{指标可靠性。} NLI 裁判只是代理指标：$0.5$ 阈值本身是
+超参数，裁判还会接受退化输出；因此我们同时报告连续的支持度与退化过滤结果，并
+计划对分层样本做人工评测。\textbf{吞吐量。} 首次 Qwen 配置在 2.5\,h 后被中止，
+原因是 KV cache 逼近显存上限（已通过减小生成批大小修复）；所有实验按策略做检查
+点，中止不会丢失工作。\textbf{样本量。} 生成实验仅 $n=\NMTwoSevenAPIGen$ 题、
+多选实验仅 $n=\NGPTTwoMc$ 题，只有上面讨论的大差距才显著（半宽约 $\CIGen$ 个
 百分点）。
 
 \section{相对提案的计划调整}

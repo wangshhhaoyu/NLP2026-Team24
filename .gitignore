@@ -48,6 +48,10 @@ midterm/NLP2026_Team24_Research/*_中期幻灯片.pdf
 midterm/NLP2026_Team24_Research/Midterm/*_中期报告.pdf
 midterm/NLP2026_Team24_Research/Midterm/*_中期幻灯片.pdf
 midterm/NLP2026_Team24_Research/Additional/*.pdf
+# staged copies produced when a deliverable PDF is open in a viewer
+midterm/*.new.pdf
+midterm/NLP2026_Team24_Research/*.new.pdf
+midterm/NLP2026_Team24_Research/*/*.new.pdf
 
 # scratch files from the working session
 scripts/_min.py

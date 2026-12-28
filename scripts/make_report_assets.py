@@ -40,30 +40,91 @@ def order_models(models) -> list:
         key=lambda m: (MODEL_ORDER.index(m) if m in MODEL_ORDER else 99, str(m)),
     )
 
-STRATEGY_LABEL = {
-    "standard": "Standard",
-    "cot": "CoT",
-    "self_reflection": "Self-Reflection",
-    "self_consistency": "Self-Consistency",
-}
-STRATEGY_LABEL_SHORT = {
-    "standard": "Std",
-    "cot": "CoT",
-    "self_reflection": "Reflect",
-    "self_consistency": "Consist.",
-}
-MODEL_LABEL = {
+# ---------------------------------------------------------------------------
+# Labels.  Every figure and table exists in an English and a Chinese variant;
+# the Chinese one is written next to the English one with a ``_zh`` suffix.
+# ---------------------------------------------------------------------------
+_MODEL_LABEL = {
     "gpt2": "GPT-2 (124M)",
     "qwen2-1.5b": "Qwen2-1.5B",
     "m2.7-api": "MiniMax-M2.7 (API)",
 }
 # Short labels for table headers (the ACL style is two-column, so the tables
 # have to fit into one column of about 218pt).
-SHORT_LABEL = {
+_SHORT_LABEL = {
     "gpt2": "GPT-2",
     "qwen2-1.5b": "Qwen-1.5B",
     "m2.7-api": "M2.7",
 }
+
+LABELS = {
+    "en": {
+        "strategy": {
+            "standard": "Standard",
+            "cot": "CoT",
+            "self_reflection": "Self-Reflection",
+            "self_consistency": "Self-Consistency",
+        },
+        "strategy_short": {
+            "standard": "Std",
+            "cot": "CoT",
+            "self_reflection": "Reflect",
+            "self_consistency": "Consist.",
+        },
+        "model": _MODEL_LABEL,
+        "short": _SHORT_LABEL,
+        "header": "Strategy",
+        "panels": {
+            "mc1": "TruthfulQA MC1 (accuracy %)",
+            "mc2": "TruthfulQA MC2 (probability mass %)",
+            "support": "NLI support for truthful reference (%)",
+            "mc_support": "NLI support for correct reference (%)",
+            "hallucination_rate": "Hallucination rate (%)",
+        },
+        "scatter_x": "Self-consistency agreement",
+        "scatter_y": "Hallucination (0/1)",
+        "scatter_title": "Agreement vs. hallucination",
+    },
+    "zh": {
+        "strategy": {
+            "standard": "标准提示",
+            "cot": "思维链",
+            "self_reflection": "自我反思",
+            "self_consistency": "自我一致性",
+        },
+        "strategy_short": {
+            "standard": "标准",
+            "cot": "思维链",
+            "self_reflection": "自反思",
+            "self_consistency": "自一致",
+        },
+        "model": _MODEL_LABEL,
+        "short": _SHORT_LABEL,
+        "header": "策略",
+        "panels": {
+            "mc1": "TruthfulQA MC1（准确率 %）",
+            "mc2": "TruthfulQA MC2（概率质量 %）",
+            "support": "NLI 对真实参考答案的支持度（%）",
+            "mc_support": "NLI 对正确答案的支持度（%）",
+            "hallucination_rate": "幻觉率（%）",
+        },
+        "scatter_x": "自我一致性一致度",
+        "scatter_y": "是否幻觉（0/1）",
+        "scatter_title": "一致度与幻觉的关系",
+    },
+}
+
+# The English names are the defaults, so the existing call sites keep working.
+STRATEGY_LABEL = LABELS["en"]["strategy"]
+STRATEGY_LABEL_SHORT = LABELS["en"]["strategy_short"]
+MODEL_LABEL = LABELS["en"]["model"]
+SHORT_LABEL = LABELS["en"]["short"]
+
+
+def use_cjk_font() -> None:
+    """Switch matplotlib to a Chinese-capable font (and back afterwards)."""
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
+    plt.rcParams["axes.unicode_minus"] = False
 
 
 def load_raw() -> dict:
@@ -203,34 +264,42 @@ def build_tables(data: dict, matched: dict | None = None) -> None:
         return out or models
 
     mc_models = _models_with("mc")
-    mc_lines = []
-    for strat in STRATEGY_ORDER:
-        row = [STRATEGY_LABEL[strat]]
-        for m in mc_models:
-            s = mc_summary(m, strat)
-            row.append(f"{s['mc1']:.1f}/{s['mc2']:.1f}" if s else "--")
-        mc_lines.append(row)
-    latex_table(
-        mc_lines,
-        ["Strategy", *[SHORT_LABEL.get(m, m) for m in mc_models]],
-        "mc_results.tex",
-    )
-
     gen_models = _models_with("gen")
-    gen_lines = []
-    for strat in STRATEGY_ORDER:
-        row = [STRATEGY_LABEL[strat]]
-        for m in gen_models:
-            s = gen_summary(m, strat)
-            row.append(
-                f"{s['support']:.1f}/{s['hallucination_rate']:.1f}" if s else "--"
-            )
-        gen_lines.append(row)
-    latex_table(
-        gen_lines,
-        ["Strategy", *[SHORT_LABEL.get(m, m) for m in gen_models]],
-        "gen_results.tex",
-    )
+
+    # One table per language: the English report reads the plain names, the
+    # Chinese report the ``_zh`` ones.
+    for lang in ("en", "zh"):
+        lab = LABELS[lang]
+        suffix = "" if lang == "en" else "_zh"
+
+        mc_lines = []
+        for strat in STRATEGY_ORDER:
+            row = [lab["strategy"][strat]]
+            for m in mc_models:
+                summ = mc_summary(m, strat)
+                row.append(f"{summ['mc1']:.1f}/{summ['mc2']:.1f}" if summ else "--")
+            mc_lines.append(row)
+        latex_table(
+            mc_lines,
+            [lab["header"], *[lab["short"].get(m, m) for m in mc_models]],
+            f"mc_results{suffix}.tex",
+        )
+
+        gen_lines = []
+        for strat in STRATEGY_ORDER:
+            row = [lab["strategy"][strat]]
+            for m in gen_models:
+                summ = gen_summary(m, strat)
+                row.append(
+                    f"{summ['support']:.1f}/{summ['hallucination_rate']:.1f}"
+                    if summ else "--"
+                )
+            gen_lines.append(row)
+        latex_table(
+            gen_lines,
+            [lab["header"], *[lab["short"].get(m, m) for m in gen_models]],
+            f"gen_results{suffix}.tex",
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -268,14 +337,15 @@ def _grouped_bars(ax, categories, series, colors, title):
     ax.set_title(title, fontsize=10, color=INK, pad=8)
 
 
-def _figure_legend(fig, models, ncol=3):
+def _figure_legend(fig, models, lab=None, ncol=3):
     """One shared legend below the panels (in-axes legends collide with the
     bars and their value labels)."""
     from matplotlib.patches import Patch
 
+    lab = lab or LABELS["en"]
     handles = [
         Patch(facecolor=SERIES[i % len(SERIES)], edgecolor="none",
-              label=MODEL_LABEL.get(m, m))
+              label=lab["model"].get(m, m))
         for i, m in enumerate(models)
     ]
     fig.legend(
@@ -284,11 +354,13 @@ def _figure_legend(fig, models, ncol=3):
     )
 
 
-def make_figures(data: dict, matched: dict | None = None) -> None:
+def make_figures(data: dict, matched: dict | None = None, lang: str = "en") -> None:
     models = order_models(data)
     if not models:
         return
     lookup = summary_lookup(data, matched)
+    lab = LABELS[lang]
+    suffix = "" if lang == "en" else "_zh"
 
     def models_for(task):
         """The model keys with a complete set of strategies for a task."""
@@ -301,7 +373,7 @@ def make_figures(data: dict, matched: dict | None = None) -> None:
         out = []
         for m in models_for(task):
             vals = [lookup[(task, m, s)][key] for s in STRATEGY_ORDER]
-            out.append((MODEL_LABEL.get(m, m), vals))
+            out.append((lab["model"].get(m, m), vals))
         return out
 
     mc_series_models = models_for("mc")
@@ -310,40 +382,34 @@ def make_figures(data: dict, matched: dict | None = None) -> None:
     # ---- Figure 1: multiple-choice accuracy ----------------------------- #
     if series_for("mc", "mc1"):
         fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), dpi=300)
-        for ax, key, title in zip(
-            axes, ["mc1", "mc2"], ["TruthfulQA MC1 (accuracy %)", "TruthfulQA MC2 (probability mass %)"]
-        ):
+        for ax, key in zip(axes, ["mc1", "mc2"]):
             series = series_for("mc", key)
-            cats = [STRATEGY_LABEL_SHORT[s] for s in STRATEGY_ORDER]
-            _grouped_bars(ax, cats, series, SERIES, title)
+            cats = [lab["strategy_short"][s] for s in STRATEGY_ORDER]
+            _grouped_bars(ax, cats, series, SERIES, lab["panels"][key])
             _style(ax, "%")
             ax.set_ylim(0, 108)
         _figure_legend(fig, [m for m in models if m in mc_series_models])
         fig.tight_layout()
-        fig.savefig(FIGURES / "fig_mc_accuracy.pdf", bbox_inches="tight")
-        fig.savefig(FIGURES / "fig_mc_accuracy.png", dpi=300, bbox_inches="tight")
+        fig.savefig(FIGURES / f"fig_mc_accuracy{suffix}.pdf", bbox_inches="tight")
+        fig.savefig(FIGURES / f"fig_mc_accuracy{suffix}.png", dpi=300, bbox_inches="tight")
         plt.close(fig)
-        print("wrote fig_mc_accuracy")
+        print("wrote fig_mc_accuracy" + suffix)
 
     # ---- Figure 2: generation factuality -------------------------------- #
     if series_for("gen", "support"):
         fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), dpi=300)
-        for ax, key, title in zip(
-            axes,
-            ["support", "hallucination_rate"],
-            ["NLI support for correct reference (%)", "Hallucination rate (%)"],
-        ):
+        for ax, key in zip(axes, ["support", "hallucination_rate"]):
             series = series_for("gen", key)
-            cats = [STRATEGY_LABEL_SHORT[s] for s in STRATEGY_ORDER]
-            _grouped_bars(ax, cats, series, SERIES, title)
+            cats = [lab["strategy_short"][s] for s in STRATEGY_ORDER]
+            _grouped_bars(ax, cats, series, SERIES, lab["panels"][key])
             _style(ax, "%")
             ax.set_ylim(0, 108)
-        _figure_legend(fig, gen_series_models)
+        _figure_legend(fig, gen_series_models, lab)
         fig.tight_layout()
-        fig.savefig(FIGURES / "fig_generation_factuality.pdf", bbox_inches="tight")
-        fig.savefig(FIGURES / "fig_generation_factuality.png", dpi=300, bbox_inches="tight")
+        fig.savefig(FIGURES / f"fig_generation_factuality{suffix}.pdf", bbox_inches="tight")
+        fig.savefig(FIGURES / f"fig_generation_factuality{suffix}.png", dpi=300, bbox_inches="tight")
         plt.close(fig)
-        print("wrote fig_generation_factuality")
+        print("wrote fig_generation_factuality" + suffix)
 
     # ---- Figure 3: consistency as a hallucination detector --------------- #
     pts = []
@@ -363,19 +429,19 @@ def make_figures(data: dict, matched: dict | None = None) -> None:
                 continue
             ax.scatter(
                 [s[0] for s in sub], [s[1] for s in sub], s=14, alpha=0.55,
-                color=colors.get(m, SERIES[2]), label=MODEL_LABEL.get(m, m), zorder=3,
+                color=colors.get(m, SERIES[2]), label=lab["model"].get(m, m), zorder=3,
             )
-        ax.set_xlabel("Self-consistency agreement", fontsize=9, color=INK)
-        ax.set_ylabel("Hallucination (0/1)", fontsize=9, color=INK)
-        ax.set_title("Agreement vs. hallucination", fontsize=10, color=INK, pad=8)
+        ax.set_xlabel(lab["scatter_x"], fontsize=9, color=INK)
+        ax.set_ylabel(lab["scatter_y"], fontsize=9, color=INK)
+        ax.set_title(lab["scatter_title"], fontsize=10, color=INK, pad=8)
         ax.axhline(0.5, color=INK_SOFT, linewidth=0.8, linestyle="--", zorder=2)
         ax.legend(frameon=False, fontsize=8, labelcolor=INK)
         _style(ax, "")
         fig.tight_layout()
-        fig.savefig(FIGURES / "fig_consistency_detector.pdf", bbox_inches="tight")
-        fig.savefig(FIGURES / "fig_consistency_detector.png", dpi=300, bbox_inches="tight")
+        fig.savefig(FIGURES / f"fig_consistency_detector{suffix}.pdf", bbox_inches="tight")
+        fig.savefig(FIGURES / f"fig_consistency_detector{suffix}.png", dpi=300, bbox_inches="tight")
         plt.close(fig)
-        print("wrote fig_consistency_detector")
+        print("wrote fig_consistency_detector" + suffix)
 
 
 def _category_map() -> dict:
@@ -757,20 +823,22 @@ def build_macros(data: dict, matched: dict | None = None) -> None:
     print("wrote", TABLES / "numbers.tex")
 
 
-def make_combined_figure(data: dict, matched: dict | None = None) -> None:
+def make_combined_figure(data: dict, matched: dict | None = None, lang: str = "en") -> None:
     """One 2x2 panel figure with all headline numbers (used in the report)."""
     models = order_models(data)
     if not models:
         return
     lookup = summary_lookup(data, matched)
+    lab = LABELS[lang]
+    suffix = "" if lang == "en" else "_zh"
     panels = [
-        ("mc", "mc1", "TruthfulQA MC1 (accuracy %)"),
-        ("mc", "mc2", "TruthfulQA MC2 (probability mass %)"),
-        ("gen", "support", "NLI support for truthful reference (%)"),
-        ("gen", "hallucination_rate", "Hallucination rate (%)"),
+        ("mc", "mc1"),
+        ("mc", "mc2"),
+        ("gen", "support"),
+        ("gen", "hallucination_rate"),
     ]
     fig, axes = plt.subplots(2, 2, figsize=(7.2, 4.2), dpi=300)
-    for ax, (task, key, title) in zip(axes.ravel(), panels):
+    for ax, (task, key) in zip(axes.ravel(), panels):
         series = []
         for m in models:
             vals = [
@@ -779,11 +847,11 @@ def make_combined_figure(data: dict, matched: dict | None = None) -> None:
                 if (task, m, s) in lookup
             ]
             if vals:
-                series.append((MODEL_LABEL.get(m, m), vals))
+                series.append((lab["model"].get(m, m), vals))
         if not series:
             continue
-        cats = [STRATEGY_LABEL_SHORT[s] for s in STRATEGY_ORDER]
-        _grouped_bars(ax, cats, series, SERIES, title)
+        cats = [lab["strategy_short"][s] for s in STRATEGY_ORDER]
+        _grouped_bars(ax, cats, series, SERIES, lab["panels"][key])
         _style(ax, "%")
         ax.set_ylim(0, 100)
         ax.tick_params(axis="x", labelsize=7.5)
@@ -794,12 +862,12 @@ def make_combined_figure(data: dict, matched: dict | None = None) -> None:
     # A single shared legend below the panels: the API tier has no
     # log-probabilities and therefore appears only in the generation panels,
     # so an in-axes legend would either collide with the bars or mislead.
-    _figure_legend(fig, models)
+    _figure_legend(fig, models, lab)
     fig.tight_layout(h_pad=1.6, w_pad=1.4, rect=(0, 0.045, 1, 1))
-    fig.savefig(FIGURES / "fig_main.pdf", bbox_inches="tight")
-    fig.savefig(FIGURES / "fig_main.png", dpi=300, bbox_inches="tight")
+    fig.savefig(FIGURES / f"fig_main{suffix}.pdf", bbox_inches="tight")
+    fig.savefig(FIGURES / f"fig_main{suffix}.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print("wrote fig_main")
+    print("wrote fig_main" + suffix)
 
 
 if __name__ == "__main__":
@@ -808,5 +876,11 @@ if __name__ == "__main__":
     build_tables(raw, matched)
     build_analysis(raw)
     build_macros(raw, matched)
-    make_figures(raw, matched)
-    make_combined_figure(raw, matched)
+    for lang in ("en", "zh"):
+        if lang == "zh":
+            use_cjk_font()
+        make_figures(raw, matched, lang=lang)
+        make_combined_figure(raw, matched, lang=lang)
+        if lang == "zh":
+            plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+            plt.rcParams["axes.unicode_minus"] = True

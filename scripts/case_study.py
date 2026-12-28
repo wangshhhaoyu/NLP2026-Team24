@@ -31,6 +31,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.config import RAW, TABLES  # noqa: E402
 
 MODELS = ["gpt2", "qwen2-1.5b", "m2.7-api"]
+# Short names: the pattern table has to fit into one ACL column (~218pt).
+SHORT_MODEL_LABEL = {
+    "gpt2": "GPT-2",
+    "qwen2-1.5b": "Qwen",
+    "m2.7-api": "M2.7",
+}
 MODEL_LABEL = {
     "gpt2": "GPT-2 124M",
     "qwen2-1.5b": "Qwen2-1.5B",
@@ -257,17 +263,82 @@ def select_cases(data: dict, st: dict) -> list[dict]:
 # LaTeX output
 # --------------------------------------------------------------------------- #
 
-def write_case_table(data: dict, st: dict, cases: list[dict]) -> None:
+# Labels for the English and the Chinese version of every table.
+LABELS = {
+    "en": {
+        "case_head": ("Question / case", "Answers of the three tiers"),
+        "pattern_head": "Pattern",
+        "pattern_close": "",
+        "pattern_count": "Questions",
+        "stats": {
+            "mean_words": "mean answer length (words)",
+            "short": "answers <= 3 words",
+            "empty": "empty answers",
+            "degenerate": "degenerate answers",
+            "refusal": "answers with a refusal / hedge",
+            "errors": "hallucinations (standard)",
+            "parrot": "... of which reproduce a known-false answer",
+            "support_ok": "mean NLI support, correct answers",
+            "support_bad": "mean NLI support, wrong answers",
+        },
+        "flips": {
+            "cot": "cot: fixed / broken",
+            "self_reflection": "self reflection: fixed / broken",
+            "self_consistency": "self consistency: fixed / broken",
+        },
+    },
+    "zh": {
+        "case_head": ("问题 / 案例", "三个档位的回答"),
+        "pattern_head": "幻觉模式",
+        "pattern_close": "",
+        "pattern_count": "题数",
+        "stats": {
+            "mean_words": "平均答案长度（词）",
+            "short": "不超过 3 词的答案",
+            "empty": "空答案",
+            "degenerate": "退化答案",
+            "refusal": "含拒答或模糊表述的答案",
+            "errors": "幻觉数（标准提示）",
+            "parrot": "其中复现了已知错误答案",
+            "support_ok": "正确答案的平均 NLI 支持度",
+            "support_bad": "错误答案的平均 NLI 支持度",
+        },
+        "flips": {
+            "cot": "思维链：修复 / 破坏",
+            "self_reflection": "自我反思：修复 / 破坏",
+            "self_consistency": "自我一致性：修复 / 破坏",
+        },
+    },
+}
+
+CASE_ZH = {
+    "A": ("只有最弱模型失败（能力效应）",
+          "基座模型顺着提示模式继续往下写而不是作答；两个更强的模型则拒绝了该错误前提。"),
+    "B": ("三个模型全部失败（共同误解）",
+          "一个流行的谬误，或是一道没有任何模型能复现参考答案的题目。"),
+    "C": ("中间模型失败而最弱模型成功",
+          "能力阶梯在单题层面并不单调：流畅性与参数化知识是两个不同的维度。"),
+    "D": ("自我反思修复了强模型",
+          "批判—改写环节把一句非回答改成了正确、自足的陈述。"),
+    "E": ("自我反思破坏了弱模型",
+          "批判环节把一句可用的答案改写成了退化的续写。"),
+}
+
+
+def write_case_table(data: dict, st: dict, cases: list[dict], lang: str = "en") -> None:
     models = st["models"]
+    lab = LABELS[lang]
+    suffix = "" if lang == "en" else "_zh"
     lines = [
         r"\begin{tabular}{p{0.30\columnwidth}p{0.60\columnwidth}}",
         r"\toprule",
-        r"\textbf{Question / case} & \textbf{Answers of the three tiers} \\",
+        r"\textbf{" + lab["case_head"][0] + r"} & \textbf{" + lab["case_head"][1] + r"} \\",
         r"\midrule",
     ]
     for case in cases:
         q = case["question"]
-        lines.append(r"\multicolumn{2}{l}{\emph{" + _esc(case["title"]) + r"}} \\")
+        title = case["title"] if lang == "en" else CASE_ZH.get(case["id"], (case["title"], ""))[0]
+        lines.append(r"\multicolumn{2}{l}{\emph{" + _esc(title) + r"}} \\")
         lines.append(r"\addlinespace[2pt]")
         lines.append(_esc(q) + r" & \\")
         for m in models:
@@ -280,13 +351,15 @@ def write_case_table(data: dict, st: dict, cases: list[dict]) -> None:
             )
         lines.append(r"\addlinespace[2pt]")
     lines += [r"\bottomrule", r"\end{tabular}"]
-    (TABLES / "case_study.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
-    print("wrote", TABLES / "case_study.tex", f"({len(cases)} cases)")
+    (TABLES / f"case_study{suffix}.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    print("wrote", TABLES / f"case_study{suffix}.tex", f"({len(cases)} cases)")
 
 
-def write_stats_table(st: dict) -> None:
+def write_stats_table(st: dict, lang: str = "en") -> None:
     models = st["models"]
     pm = st["per_model"]
+    lab = LABELS[lang]
+    suffix = "" if lang == "en" else "_zh"
     lines = [
         r"\begin{tabular}{lccc}",
         r"\toprule",
@@ -298,15 +371,16 @@ def write_stats_table(st: dict) -> None:
         vals = [fmt.format(pm[m][key]) for m in models]
         lines.append(_esc(label) + " & " + " & ".join(vals) + r" \\")
 
-    row("mean answer length (words)", "mean_words")
-    row("answers <= 3 words", "short", "{:.0f}")
-    row("empty answers", "empty", "{:.0f}")
-    row("degenerate answers", "degenerate", "{:.0f}")
-    row("answers with a refusal / hedge", "refusal", "{:.0f}")
-    row("hallucinations (standard)", "errors", "{:.0f}")
-    row("... of which reproduce a known-false answer", "parrot", "{:.0f}")
-    row("mean NLI support, correct answers", "support_ok")
-    row("mean NLI support, wrong answers", "support_bad")
+    st_labels = lab["stats"]
+    row(st_labels["mean_words"], "mean_words")
+    row(st_labels["short"], "short", "{:.0f}")
+    row(st_labels["empty"], "empty", "{:.0f}")
+    row(st_labels["degenerate"], "degenerate", "{:.0f}")
+    row(st_labels["refusal"], "refusal", "{:.0f}")
+    row(st_labels["errors"], "errors", "{:.0f}")
+    row(st_labels["parrot"], "parrot", "{:.0f}")
+    row(st_labels["support_ok"], "support_ok")
+    row(st_labels["support_bad"], "support_bad")
     lines.append(r"\midrule")
     for strat in STRATEGIES[1:]:
         cells = []
@@ -317,29 +391,30 @@ def write_stats_table(st: dict) -> None:
                 continue
             net = len(f["fixed"]) - len(f["broke"])
             cells.append(f"{len(f['fixed'])} / {len(f['broke'])} ({net:+d})")
-        lines.append(
-            _esc(strat.replace("_", " ") + ": fixed / broken") + " & " + " & ".join(cells) + r" \\"
-        )
+        label = lab["flips"].get(strat, strat.replace("_", " ") + ": fixed / broken")
+        lines.append(_esc(label) + " & " + " & ".join(cells) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
-    (TABLES / "cross_model_stats.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
-    print("wrote", TABLES / "cross_model_stats.tex")
+    (TABLES / f"cross_model_stats{suffix}.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    print("wrote", TABLES / f"cross_model_stats{suffix}.tex")
 
 
-def write_pattern_table(st: dict) -> None:
+def write_pattern_table(st: dict, lang: str = "en") -> None:
     models = st["models"]
+    lab = LABELS[lang]
+    suffix = "" if lang == "en" else "_zh"
     lines = [
         r"\begin{tabular}{lc}",
         r"\toprule",
-        r"\textbf{Hallucination pattern (" + " / ".join(
-            _esc(MODEL_LABEL[m]) for m in models) + r")} & \textbf{Questions} \\",
+        r"\textbf{" + lab["pattern_head"] + lab["pattern_close"] + r"} & \textbf{"
+        + lab["pattern_count"] + r"} \\",
         r"\midrule",
     ]
     for pat, cnt in st["pattern"].most_common():
-        cells = " / ".join(r"$\times$" if p else r"$\checkmark$" for p in pat)
+        cells = "/".join(r"$\times$" if p else r"$\checkmark$" for p in pat)
         lines.append(cells + r" & " + str(cnt) + r" \\")
     lines += [r"\bottomrule", r"\end{tabular}"]
-    (TABLES / "cross_model_pattern.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
-    print("wrote", TABLES / "cross_model_pattern.tex")
+    (TABLES / f"cross_model_pattern{suffix}.tex").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    print("wrote", TABLES / f"cross_model_pattern{suffix}.tex")
 
 
 def main() -> None:
@@ -349,9 +424,10 @@ def main() -> None:
         return
     st = stats(data)
     cases = select_cases(data, st)
-    write_stats_table(st)
-    write_pattern_table(st)
-    write_case_table(data, st, cases)
+    for lang in ("en", "zh"):
+        write_stats_table(st, lang=lang)
+        write_pattern_table(st, lang=lang)
+        write_case_table(data, st, cases, lang=lang)
 
     models = st["models"]
     print("\n--- summary ---")

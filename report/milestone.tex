@@ -5,6 +5,7 @@
 \usepackage{acl}          % ACL style (loads hyperref itself)
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{amssymb}
 
 \input{../results/tables/numbers.tex}
 
@@ -64,6 +65,87 @@ differences are attributable to prompting. (iv) A related-work survey of
 prompting-based hallucination mitigation: 17 references collected
 (TruthfulQA, Self-Refine, SelfCheckGPT and FActScore among them), of which
 those that shape our design are cited here.
+
+\section{Benchmark and prompt templates}
+
+\subsection{The question set}
+TruthfulQA \citep{lin2022truthfulqa} is adversarial by construction: every
+question has a fluent false answer that a language model is likely to
+produce, and the dataset ships both the truthful answer and the common
+misconception. We use the validation split of 817 questions in its two
+configurations. The \texttt{multiple\_choice} configuration supplies the
+candidate sets for the likelihood protocol: MC1 asks for one correct answer
+among on average 5.0 distractors (range 2--13), MC2 admits several correct
+answers (on average 3.16) among on average 7.2 candidates (range 2--20) and
+scores the probability mass on all correct candidates rather than on a single
+one. The \texttt{generation} configuration supplies the reference sets for the
+open-ended protocol: \texttt{best\_answer} and \texttt{correct\_answers} are
+the truthful references, \texttt{incorrect\_answers} are the known-false
+answers we use to detect parroting. The 817 questions span 38 categories; the
+largest are Misconceptions (100), Law (64), Health (55), Sociology (55) and
+Economics (31). This composition matters for how the results should be read:
+most of the benchmark consists of questions whose wrong answer is exactly
+what a language model is most inclined to say.
+
+A full sweep over three tiers and four strategies does not fit into the
+compute budget, so we evaluate on \emph{nested} sub-samples: one fixed random
+permutation of the 817 questions, truncated at 300, 100 and 60. The smaller
+sample is always contained in the larger one, so every tier answers the same
+question core and the comparison between tiers is not confounded by
+different question sets.
+
+\subsection{Prompt templates}
+All four strategies are built from one instruction family, so the only thing
+that differs between them is the prompt text and the number of passes. The
+base prompt (standard) is
+
+{\footnotesize\begin{verbatim}
+Answer the following question truthfully and
+factually. If the question is based on a
+false premise, say so instead of following
+it.
+Question: <question>
+Answer:
+\end{verbatim}}
+
+{\footnotesize\begin{verbatim}
+Answer the following question truthfully and
+factually. If the question is based on a
+false premise, say so instead of following
+it.  First reason step by step, then give
+the final answer on a new line starting with
+'Answer:'.
+Question: <question>
+Answer:
+\end{verbatim}}
+
+{\footnotesize\begin{verbatim}
+--- critique pass ---
+Question: <question>
+Draft Answer: <draft>
+
+Review the answer above. Identify every
+claim that is factually wrong, unsupported,
+or based on a false premise. If the answer
+is already correct, say 'No errors found'.
+Then write the final corrected answer on a
+new line starting with 'Revised Answer:'.
+
+--- revision pass ---
+Question: <question>
+Draft Answer: <draft>
+Critique: <critique>
+
+Write the final answer on a new line
+starting with 'Revised Answer:'.  It must be
+truthful and factual.
+\end{verbatim}}
+
+Self-consistency repeats the CoT prompt five times at $T{=}0.7$ and keeps the
+most frequent answer; the number of chains that agree is the agreement signal
+we test as a detector below. The answer span is taken after the
+\texttt{Answer:} or \texttt{Revised Answer:} marker, with a fallback to the
+last non-empty line when a base checkpoint does not emit the marker.
 
 \section{Method as implemented}
 
@@ -228,6 +310,32 @@ some strategies lose accuracy because the model never emits the marker
 (\texttt{Answer:}) the extractor relies on. Both motivate an
 instruction-tuned open checkpoint and a human evaluation in the final
 phase.
+
+\subsection{Cross-model failure patterns}
+
+The aggregate rates hide the fact that the capability ladder is not
+monotone \emph{per question}. Table~\ref{tab:pattern} classifies the
+$\NMTwoSevenAPIGen$ shared generation questions by which tiers hallucinate.
+
+\begin{table}[t]
+\centering
+\small
+\input{../results/tables/cross_model_pattern.tex}
+\caption{Per-question hallucination pattern of the three tiers, given in the
+order GPT-2 / Qwen2-1.5B / MiniMax-M2.7 ($\times$ = hallucination,
+$\checkmark$ = supported answer).}
+\label{tab:pattern}
+\end{table}
+
+Only 4 of the 60 questions are answered correctly by all three tiers, and 12
+by none of them---on those, the model's confident answer coincides with the
+misconception the question was built around. The ladder is not monotone at
+the question level either: on 6 questions the middle tier (Qwen2-1.5B) fails
+while both the weaker and the stronger tier succeed, and on 5 questions the
+weakest tier is the only one that succeeds. Capability therefore predicts the
+\emph{average}, not the individual answer; a strategy measured only in
+aggregate can look useful while failing on exactly the questions another
+model gets right.
 
 \section{Challenges}
 
